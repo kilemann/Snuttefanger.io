@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { AUDIO_TARGETS, type AudioTarget, type CutMode, type MediaStream, type OpenedMedia, type Waveform } from '../../shared/types';
+import { AUDIO_TARGETS, CUT_MODES, type AudioTarget, type CutMode, type MediaStream, type OpenedMedia, type Waveform } from '../../shared/types';
 import { snapToQuiet } from '../../shared/waveform';
 import { cleanError } from '../main';
 import { formatBytes, formatTime, parseTime } from '../format';
@@ -157,7 +157,7 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
       if (p && p.clips.length > 0) {
         const fixed = p.clips.map((c) => {
           const start = Math.min(Math.max(0, c.start), Math.max(0, duration - 0.01));
-          return { start, end: Math.min(duration, Math.max(c.end, start + 0.01)), mode: c.mode === 'audio' ? 'audio' as const : 'av' as const, fmt: AUDIO_TARGETS.includes(c.fmt) ? c.fmt : 'original' as const, name: typeof c.name === 'string' ? c.name : '' };
+          return { start, end: Math.min(duration, Math.max(c.end, start + 0.01)), mode: CUT_MODES.includes(c.mode) ? c.mode : 'av' as const, fmt: AUDIO_TARGETS.includes(c.fmt) ? c.fmt : 'original' as const, name: typeof c.name === 'string' ? c.name : '' };
         });
         setClips(fixed);
         setCount(Math.min(Math.max(1, p.count), fixed.length));
@@ -339,7 +339,7 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
         clips: visible.map((c) => ({
           startSeconds: c.start, endSeconds: c.end, audioFormat: isAudioClip(c) ? c.fmt : 'original',
           // Rene lydfiler med Original kopieres som før, med alle spor. Andre formater lager et lydklipp.
-          mode: hasVideo ? (canChoose ? c.mode : 'av') : (c.fmt === 'original' ? 'av' : 'audio'),
+          mode: hasVideo ? (c.mode === 'audio' && !hasAudio ? 'av' : c.mode) : (c.fmt === 'original' ? 'av' : 'audio'),
           name: c.name,
         })),
       });
@@ -363,8 +363,8 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
         {wave && <WaveCanvas wave={wave} viewStart={view.start} viewSpan={view.span} />}
         {visible.map((c, i) => (
           <div key={i} className={`strip-sel ${i === active ? 'active' : ''}`} style={{ left: pct(c.start), width: `calc(${pct(c.end)} - ${pct(c.start)})`, zIndex: i === active ? 2 : 1 }}>
-            {(count > 1 || (canChoose && c.mode === 'audio') || (isAudioClip(c) && c.fmt !== 'original')) && (
-              <span className="strip-num">{count > 1 ? i + 1 : ''}{canChoose && c.mode === 'audio' ? ' ♪' : ''}{isAudioClip(c) && c.fmt !== 'original' ? ` ${c.fmt.toUpperCase()}` : ''}</span>
+            {(count > 1 || (canChoose && c.mode === 'audio') || (hasVideo && c.mode === 'tv') || (isAudioClip(c) && c.fmt !== 'original')) && (
+              <span className="strip-num">{count > 1 ? i + 1 : ''}{canChoose && c.mode === 'audio' ? ' ♪' : ''}{hasVideo && c.mode === 'tv' ? ' TV' : ''}{isAudioClip(c) && c.fmt !== 'original' ? ` ${c.fmt.toUpperCase()}` : ''}</span>
             )}
           </div>
         ))}
@@ -404,9 +404,9 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
         <button className="btn primary" onClick={() => exportCuts()}>{count === 1 ? t('cut.export1') : t('cut.exportN', { n: String(count) })}</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="clips" style={{ gridTemplateColumns: `auto auto 120px 120px auto auto${canChoose ? ' auto' : ''}${formatColumn ? ' auto' : ''}` }}>
+      <div className="clips" style={{ gridTemplateColumns: `auto auto 120px 120px auto auto${hasVideo ? ' auto' : ''}${formatColumn ? ' auto' : ''}` }}>
         <div /><div /><div className="clips-head">{t('cut.start')}</div><div className="clips-head">{t('cut.end')}</div><div />
-        <div className="clips-head">{t('cut.length')}</div>{canChoose && <div className="clips-head">{t('cut.mode')}</div>}
+        <div className="clips-head">{t('cut.length')}</div>{hasVideo && <div className="clips-head">{t('cut.mode')}</div>}
         {formatColumn && <div className="clips-head">{t('cut.format')}</div>}
         {visible.map((c, i) => (
           <div className={`clip-row ${i === active ? 'active' : ''}`} key={i} data-clip={i + 1}>
@@ -421,7 +421,7 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
             <TimeField label={t('cut.endN', { n: String(i + 1) })} value={c.end} onFocus={() => setActive(i)} onCommit={(v) => { if (Math.abs(v - c.end) > 0.0005) { record(); setOut(i, v); } }} />
             <button className="btn" title={t('cut.setEndTip')} onClick={() => { setActive(i); record(); setOut(i, snapT(time)); }}>{t('cut.setEnd')}</button>
             <div className="num small muted">{formatTime(c.end - c.start)}</div>
-            {canChoose && (
+            {hasVideo && (
               <select aria-label={t('cut.modeN', { n: String(i + 1) })} value={c.mode} onFocus={() => setActive(i)}
                 onChange={(e) => {
                   record();
@@ -430,7 +430,8 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
                   update(i, (old) => ({ ...old, mode, fmt: mode === 'audio' && old.fmt === 'original' ? 'mp3' : old.fmt }));
                 }}>
                 <option value="av">{t('cut.av')}</option>
-                <option value="audio">{t('cut.audio')}</option>
+                <option value="tv">{t('cut.tv')}</option>
+                {hasAudio && <option value="audio">{t('cut.audio')}</option>}
               </select>
             )}
             {formatColumn && (isAudioClip(c) ? (
@@ -443,6 +444,7 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
         ))}
       </div>
       <p className="muted small">{t('cut.nameNote')} {t('cut.noteAv')}{canChoose ? ` ${t('cut.noteAudio')}` : ''}</p>
+      {hasVideo && <p className="muted small">{t('cut.noteTv')}</p>}
       {formatColumn && <p className="muted small">{t('cut.noteFormat')}</p>}
       <p className="muted small">
         {t('cut.scClip')} <kbd>I</kbd> {t('cut.scStart')}, <kbd>O</kbd> {t('cut.scEnd')}. {t('cut.scPlayback')} <kbd>{t('cut.scSpace')}</kbd> {t('cut.scPlay')}, <kbd>←</kbd> <kbd>→</kbd> {t('cut.scSecond')} <kbd>Shift</kbd> {t('cut.scTen')}. {wave ? t('cut.zoomHint') : ''}

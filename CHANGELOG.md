@@ -2,6 +2,14 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.11.0 (2026-11-28)
+
+### Changed
+- Video downloads as MP4 choose H.264 video and AAC audio first, so the files play on TVs such as Samsung's 2021 models. If the site has no H.264 or AAC, the file is re-encoded after the download. MKV still gets the highest quality.
+
+### Added
+- New export choice TV-friendly MP4 in Cut. The clip is saved as H.264 and AAC, and only what is not already in that format is re-encoded.
+
 ## 0.10.0 (2026-11-10)
 
 ### Changed

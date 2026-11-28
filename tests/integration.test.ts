@@ -23,6 +23,7 @@ const root = mkdtempSync(join(tmpdir(), 'snutt-test-'));
 const work = join(root, 'Blåbærsyltetøy med mellomrom');
 mkdirSync(work);
 const bigFile = join(work, 'stor.mp4');
+const vp9File = join(work, 'vp9.webm');
 const settings = { ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '' } as Settings;
 const bin = new BinaryManager(process.env.SNUTT_TEST_BIN ?? join(root, 'bin'), () => settings);
 let server: Server;
@@ -40,8 +41,12 @@ before(async () => {
   // 30 s video med keyframe hvert 5. sekund og tilfeldig innhold, så filen blir stor nok til å pause.
   await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '30',
     '-c:v', 'libx264', '-g', '125', '-keyint_min', '125', '-pix_fmt', 'yuv420p', '-c:a', 'aac', bigFile);
+  // VP9 og Opus, som YouTube ofte gir. Samsung-TV-er spiller ikke VP9 i MP4.
+  await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=300', '-t', '6',
+    '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-g', '150', '-c:a', 'libopus', vp9File);
   server = createServer((req, res) => {
-    const size = statSync(bigFile).size;
+    const file = req.url?.endsWith('.webm') ? vp9File : bigFile;
+    const size = statSync(file).size;
     const m = req.headers.range?.match(/bytes=(\d+)-/);
     const start = m ? Number(m[1]) : 0;
     if (start > 0) resumedRanges++;
@@ -51,7 +56,7 @@ before(async () => {
     });
     res.on('error', () => {});
     void (async () => {
-      for await (const chunk of createReadStream(bigFile, { start, highWaterMark: 16 * 1024 })) {
+      for await (const chunk of createReadStream(file, { start, highWaterMark: 16 * 1024 })) {
         if (res.destroyed) return;
         res.write(chunk);
         if (throttle) await new Promise((r) => setTimeout(r, 40));
@@ -253,7 +258,7 @@ test('oppdateringssjekk mot en lokal server, og stille feil uten svar', async ()
 function deps(tempRoot: string): DownloaderDeps {
   return {
     ytDlp: () => bin.require('ytDlp'),
-    tools: () => ({ ffmpeg: bin.require('ffmpeg'), deno: bin.locate('deno').path }),
+    tools: () => ({ ffmpeg: bin.require('ffmpeg'), ffprobe: bin.require('ffprobe'), deno: bin.locate('deno').path }),
     tempRoot, embedThumbnail: () => false,
   };
 }
@@ -331,4 +336,50 @@ test('pause stopper prosessen, fortsett fullfører, avbryt fjerner delfiler', as
   assert.deepEqual(readdirSync(join(root, 'tmp4')), []);
   assert.equal(existsSync(join(work, 'ned 3')) && readdirSync(join(work, 'ned 3')).length > 0, false);
   throttle = false;
+});
+
+test('MP4-nedlasting blir TV-vennlig: VP9 og Opus kodes om til H.264 og AAC, H.264 og AAC kopieres', async () => {
+  throttle = false;
+  const queue = new JobQueue(() => {});
+  queue.register('download', new DownloadRunner(deps(join(root, 'tmp5'))));
+  const req: DownloadRequest = { url: base.replace('klipp.mp4', 'vp9.webm'), title: 'x', mode: 'video', quality: 'best', container: 'mp4', audioFormat: 'mp3', destination: join(work, 'ned tv') };
+  queue.enqueue('download', 'x', req);
+  const job = await waitFor(queue, (j) => ['done', 'failed'].includes(j.status));
+  assert.equal(job.status, 'done', job.error ?? '');
+  assert.ok(job.outputPath!.endsWith('.mp4'));
+  assert.ok(job.note, 'køen sier fra om omkodingen');
+  const out = await probeMedia(bin.require('ffprobe'), job.outputPath!);
+  assert.deepEqual(out.streams.filter((s) => !s.attachedPic).map((s) => s.codec), ['h264', 'aac']);
+  assert.equal(out.streams.find((s) => s.type === 'video')!.pixFmt, 'yuv420p');
+  assert.ok(Math.abs(out.durationSeconds - 6) < 0.3, `varighet ${out.durationSeconds}`);
+  assert.deepEqual(readdirSync(join(work, 'ned tv')), [job.outputPath!.split(/[\\/]/).pop()], 'ingen midlertidig fil blir liggende');
+
+  const q2 = new JobQueue(() => {});
+  q2.register('download', new DownloadRunner(deps(join(root, 'tmp6'))));
+  q2.enqueue('download', 'y', { ...req, url: base, destination: join(work, 'ned tv 2') });
+  const job2 = await waitFor(q2, (j) => ['done', 'failed'].includes(j.status));
+  assert.equal(job2.status, 'done', job2.error ?? '');
+  assert.equal(job2.note, undefined, 'H.264 og AAC kodes ikke om');
+});
+
+test('klipp som TV-vennlig MP4: omkoding gir nøyaktig lengde fra 0, kopi lander på keyframe', async () => {
+  const queue = new JobQueue(() => {});
+  queue.register('export', new CutRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), exportDir: () => join(work, 'tv klipp') }));
+  queue.enqueue('export', 'a', { input: vp9File, startSeconds: 1.3, endSeconds: 3.8, mode: 'tv' });
+  const a = await waitFor(queue, (j) => ['done', 'failed'].includes(j.status));
+  assert.equal(a.status, 'done', a.error ?? '');
+  assert.ok(a.outputPath!.endsWith('.mp4'));
+  const outA = await probeMedia(bin.require('ffprobe'), a.outputPath!);
+  assert.deepEqual(outA.streams.map((s) => s.codec), ['h264', 'aac']);
+  assert.ok(Math.abs(outA.durationSeconds - 2.5) < 0.15, `varighet ${outA.durationSeconds}`);
+  assert.ok(outA.startSeconds < 0.05, `start ${outA.startSeconds}`);
+
+  const q2 = new JobQueue(() => {});
+  q2.register('export', new CutRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), exportDir: () => join(work, 'tv klipp') }));
+  q2.enqueue('export', 'b', { input: bigFile, startSeconds: 7, endSeconds: 12, mode: 'tv' });
+  const b = await waitFor(q2, (j) => ['done', 'failed'].includes(j.status));
+  assert.equal(b.status, 'done', b.error ?? '');
+  const outB = await probeMedia(bin.require('ffprobe'), b.outputPath!);
+  assert.deepEqual(outB.streams.map((s) => s.codec), ['h264', 'aac']);
+  assert.ok(b.note, 'kopiert H.264 starter på keyframen ved 5 s');
 });

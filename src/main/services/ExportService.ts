@@ -6,6 +6,7 @@ import type { AudioTarget, CutMode, CutRequest, Job, JobProgress, MediaInfo } fr
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
+import { buildTvArgs, tvPlan } from './TvService';
 
 export function validateCut(start: number, end: number, duration: number): void {
   if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error(msg('err.badTimes'));
@@ -63,6 +64,10 @@ export function audioPlan(info: MediaInfo, target: AudioTarget = 'original'): { 
 }
 
 export function outputExtension(info: MediaInfo, mode: CutMode, target: AudioTarget = 'original'): string {
+  if (mode === 'tv') {
+    if (!tvPlan(info)) throw new Error(msg('err.noVideo'));
+    return '.mp4';
+  }
   return mode === 'av' ? extname(info.path) : audioPlan(info, target).ext;
 }
 
@@ -150,8 +155,27 @@ export class CutRunner implements JobRunner<CutRequest> {
     const done = (async () => {
       const source = await probeMedia(this.deps.ffprobe(), req.input);
       if (stopRequested) throw new Error(msg('err.stopped'));
-      output = cutOutputPath(req.input, req.startSeconds, req.endSeconds, this.deps.exportDir(), outputExtension(source, mode, req.audioFormat), translate(this.deps.language?.() ?? 'en', mode === 'audio' ? 'file.audioClip' : 'file.clip'), req.name ?? '');
+      output = cutOutputPath(req.input, req.startSeconds, req.endSeconds, this.deps.exportDir(), outputExtension(source, mode, req.audioFormat), translate(this.deps.language?.() ?? 'en', mode === 'audio' ? 'file.audioClip' : mode === 'tv' ? 'file.tvClip' : 'file.clip'), req.name ?? '');
       await mkdir(dirname(output), { recursive: true });
+      if (mode === 'tv') {
+        const plan = tvPlan(source)!;
+        const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, output, plan, { start: req.startSeconds, end: req.endSeconds }), {
+          onStdoutLine: (line) => {
+            const t = parseOutTime(line);
+            if (t !== null) onProgress({ percent: Math.min(100, (t / wanted) * 100), speedBps: null, etaSeconds: null, totalBytes: null });
+          },
+        });
+        stopCurrent = proc.stop;
+        if (stopRequested) proc.stop();
+        const r = await proc.result;
+        if (r.stopped) { await rm(output, { force: true }); throw new Error(msg('err.stopped')); }
+        if (r.code !== 0) { await rm(output, { force: true }); throw new Error(msg('err.cut', { detail: r.stderr.trim().split(/\r?\n/).at(-1) ?? '?' })); }
+        const info = await probeMedia(this.deps.ffprobe(), output);
+        const extra = info.durationSeconds - wanted;
+        // Bare når videoen kopieres, kan starten havne på en keyframe før valgt tid.
+        const note = extra > 0.1 && !plan.encodeVideo ? msg('note.keyframe', { s: Math.round(extra * 10) / 10 }) : undefined;
+        return { outputPath: output, note };
+      }
       const options = cutOptions(source, mode, req.audioFormat);
       const coverAfter = mode === 'audio' ? options.cover : undefined;
       const ext = extname(output);

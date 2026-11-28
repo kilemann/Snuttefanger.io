@@ -154,7 +154,7 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
             </label>
             <label className="field">{t('dl.fileFormat')}
               <select value={container} onChange={(e) => setContainer(e.target.value as VideoContainer)}>
-                <option value="mp4">MP4</option><option value="mkv">MKV</option>
+                <option value="mp4">{t('dl.mp4')}</option><option value="mkv">MKV</option>
               </select>
             </label>
           </>
@@ -167,6 +167,7 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
         )}
       </div>
       {mode === 'audio' && <p className="muted small" style={{ marginTop: 10 }}>{audioNote}</p>}
+      {mode === 'video' && container === 'mp4' && <p className="muted small" style={{ marginTop: 10 }}>{t('dl.mp4Note')}</p>}
       <SavedIn path={settings.downloadDir} onGoSettings={onGoSettings} />
       {error && <p className="error" role="alert" style={{ marginTop: 12 }}>{error}</p>}
       {info && (

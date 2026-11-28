@@ -1,9 +1,11 @@
 import { msg } from '../../shared/i18n';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { DownloadRequest, Job, JobProgress, UrlInfo } from '../../shared/types';
 import type { JobHandle, JobRunner } from './JobQueue';
+import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
+import { buildTvArgs, tvPlan, tvReady } from './TvService';
 
 const PROGRESS = 'SNUTTPROG';
 const FILE = 'SNUTTFILE';
@@ -16,7 +18,7 @@ export function assertHttpUrl(value: string): string {
   return url.href;
 }
 
-export interface ToolPaths { ffmpeg: string; deno: string | null; }
+export interface ToolPaths { ffmpeg: string; deno: string | null; ffprobe?: string; }
 
 function commonArgs(tools: ToolPaths): string[] {
   const args = ['--ignore-config', '--no-playlist', '--encoding', 'utf-8', '--ffmpeg-location', dirname(tools.ffmpeg)];
@@ -42,7 +44,11 @@ export function buildDownloadArgs(req: DownloadRequest, tools: ToolPaths, tempDi
     if (embedThumbnail && !['wav', 'aac'].includes(req.audioFormat)) args.push('--embed-thumbnail');
   } else {
     args.push('-f', 'bv*+ba/b', '--merge-output-format', req.container, '--remux-video', req.container);
-    if (req.quality !== 'best') args.push('-S', `res:${req.quality}`);
+    const res = req.quality !== 'best' ? `res:${req.quality}` : '';
+    // MP4 skal spilles på TV: H.264 og AAC går foran oppløsning. «vcodec:h264» betyr beste kodek som ikke er bedre enn H.264.
+    // Finnes ikke H.264, kodes filen om etterpå (se DownloadRunner).
+    const sort = req.container === 'mp4' ? ['vcodec:h264', res, 'acodec:aac'] : [res];
+    if (sort.some(Boolean)) args.push('-S', sort.filter(Boolean).join(','));
     if (embedThumbnail) args.push('--embed-thumbnail');
   }
   args.push('--', req.url);
@@ -116,6 +122,8 @@ export class DownloadRunner implements JobRunner<DownloadRequest> {
         else if (line.startsWith(`${TITLE} `)) onTitle?.(line.slice(TITLE.length + 1).trim());
       },
     });
+    let stopped = false;
+    let stopCurrent = proc.stop;
     const done = (async () => {
       await mkdir(req.destination, { recursive: true });
       const r = await proc.result;
@@ -123,9 +131,38 @@ export class DownloadRunner implements JobRunner<DownloadRequest> {
       if (r.code !== 0) throw new Error(extractError(r.stderr));
       await rm(tempDir, { recursive: true, force: true });
       if (!outputPath) throw new Error(msg('err.noFile'));
-      return { outputPath };
+      const tools = this.deps.tools();
+      if (req.mode !== 'video' || req.container !== 'mp4' || !tools.ffprobe) return { outputPath };
+      return this.makeTvFriendly(outputPath, tools.ffmpeg, tools.ffprobe, onProgress, (stop) => { stopCurrent = stop; }, () => stopped);
     })();
-    return { done, stop: proc.stop };
+    return { done, stop: () => { stopped = true; stopCurrent(); } };
+  }
+
+  /** Koder om til H.264 og AAC bare det som trengs. Filen byttes ut først når omkodingen er ferdig. */
+  private async makeTvFriendly(path: string, ffmpeg: string, ffprobe: string, onProgress: (p: JobProgress) => void,
+    setStop: (stop: () => void) => void, isStopped: () => boolean): Promise<{ outputPath: string; note?: string }> {
+    const info = await probeMedia(ffprobe, path);
+    const plan = tvPlan(info);
+    if (!plan || tvReady(plan)) return { outputPath: path };
+    if (isStopped()) throw new Error(msg('err.stopped'));
+    const temp = join(dirname(path), `.snutt-tv-${process.pid}-${Date.now()}.mp4`);
+    onProgress({ percent: 0, speedBps: null, etaSeconds: null, totalBytes: null });
+    const step = runProcess(ffmpeg, buildTvArgs(path, temp, plan), {
+      onStdoutLine: (line) => {
+        const m = line.match(/^out_time_us=(\d+)/);
+        if (m) onProgress({ percent: Math.min(100, (Number(m[1]) / 1e6 / info.durationSeconds) * 100), speedBps: null, etaSeconds: null, totalBytes: null });
+      },
+    });
+    setStop(step.stop);
+    const r = await step.result;
+    if (r.stopped || r.code !== 0) {
+      await rm(temp, { force: true });
+      if (r.stopped) throw new Error(msg('err.stopped'));
+      throw new Error(msg('err.tv', { detail: r.stderr.trim().split(/\r?\n/).at(-1) ?? '?' }));
+    }
+    await rm(path, { force: true });
+    await rename(temp, path);
+    return { outputPath: path, note: msg('note.tvEncoded') };
   }
 
   async cleanup(job: Readonly<Job>): Promise<void> {

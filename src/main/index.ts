@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ClipProject, CutBatch, CutRequest, DownloadRequest, JoinRequest, PreviewResult, InstallState, Job, Settings, ToolName } from '../shared/types';
+import { CUT_MODES } from '../shared/types';
 import { languageFromLocale, msg, translate } from '../shared/i18n';
 import { mediaSrc, registerMediaHandler, registerSchemePrivileges } from './protocol';
 import { BinaryManager } from './services/BinaryManager';
@@ -55,7 +56,7 @@ app.whenReady().then(() => {
 
   const deps: DownloaderDeps = {
     ytDlp: () => binaries.require('ytDlp'),
-    tools: () => ({ ffmpeg: binaries.require('ffmpeg'), deno: binaries.locate('deno').path }),
+    tools: () => ({ ffmpeg: binaries.require('ffmpeg'), ffprobe: binaries.require('ffprobe'), deno: binaries.locate('deno').path }),
     tempRoot,
     embedThumbnail: () => settings.get().embedThumbnail,
   };
@@ -157,7 +158,7 @@ app.whenReady().then(() => {
     // Alle klipp kontrolleres før noe legges i køen, så en feil ikke gir halve eksporter.
     clips.forEach((c, i) => {
       try {
-        if (c.mode !== 'av' && c.mode !== 'audio') throw new Error(msg('err.mode'));
+        if (!CUT_MODES.includes(c.mode)) throw new Error(msg('err.mode'));
         if (!isAudioTarget(c.audioFormat)) throw new Error(msg('err.mode'));
         validateCut(c.startSeconds, c.endSeconds, info.durationSeconds);
         outputExtension(info, c.mode, c.audioFormat);
@@ -167,7 +168,7 @@ app.whenReady().then(() => {
       const name = typeof c.name === 'string' ? safeFileName(c.name) : '';
       const base = name || (clips.length > 1 ? msg('job.clipOf', { i: i + 1, n: clips.length, name: info.fileName }) : msg('job.clip', { name: info.fileName }));
       const fmt = c.audioFormat === 'original' ? msg('fmt.original') : c.audioFormat.toUpperCase();
-      const title = c.mode === 'audio' ? msg('job.audio', { title: base, fmt }) : base;
+      const title = c.mode === 'audio' ? msg('job.audio', { title: base, fmt }) : c.mode === 'tv' ? msg('job.tv', { title: base }) : base;
       return queue.enqueue('export', title, { input: batch.input, startSeconds: c.startSeconds, endSeconds: c.endSeconds, mode: c.mode, audioFormat: c.audioFormat, name } satisfies CutRequest);
     });
   });

@@ -55,6 +55,8 @@ export interface MediaStream {
   channels?: number;
   sampleRate?: number;
   bits?: number;
+  /** Pikselformat for video, for eksempel yuv420p. */
+  pixFmt?: string;
 }
 
 export interface MediaInfo {
@@ -72,8 +74,9 @@ export interface OpenedMedia extends MediaInfo {
   src: string;
 }
 
-/** av: video and audio as in the original. audio: only the first audio track, without re-encoding. */
-export type CutMode = 'av' | 'audio';
+/** av: video and audio as in the original. tv: TV-friendly MP4 (H.264 and AAC). audio: only the first audio track. */
+export type CutMode = 'av' | 'tv' | 'audio';
+export const CUT_MODES: CutMode[] = ['av', 'tv', 'audio'];
 
 /** original: lyden kopieres uendret. De andre kodes om, med mindre lyden allerede har det formatet. */
 export type AudioTarget = 'original' | 'mp3' | 'm4a' | 'opus' | 'flac' | 'wav';

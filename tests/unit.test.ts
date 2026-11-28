@@ -13,6 +13,7 @@ import { cutOutputPath, safeFileName } from '../src/main/services/ExportService'
 import { buildJoinArgs, buildJoinGraph, concatList, hasEffects, joinPlan, outputLength, parseSilence, sanitizeEffects } from '../src/main/services/JoinService';
 import { PeakCollector } from '../src/main/services/WaveformService';
 import { snapToQuiet } from '../src/shared/waveform';
+import { buildTvArgs, tvPlan, tvReady } from '../src/main/services/TvService';
 import { NO_EFFECTS } from '../src/shared/types';
 import { languageFromLocale, msg, translate, translateMessage } from '../src/shared/i18n';
 
@@ -33,11 +34,15 @@ test('URL står alltid etter -- så den ikke kan bli et yt-dlp-valg', () => {
 
 test('videovalg begrenser oppløsning og filformat', () => {
   const a = buildDownloadArgs(req, tools, '/t', false);
-  assert.equal(a[a.indexOf('-S') + 1], 'res:1080');
+  assert.equal(a[a.indexOf('-S') + 1], 'vcodec:h264,res:1080,acodec:aac', 'MP4 foretrekker H.264 og AAC foran oppløsning');
   assert.equal(a[a.indexOf('--merge-output-format') + 1], 'mp4');
   assert.ok(!a.includes('--embed-thumbnail'));
   assert.equal(a[a.indexOf('before_dl:SNUTTTITLE %(title)s') - 1], '--print', 'tittelen skrives ut før nedlasting');
-  assert.ok(!buildDownloadArgs({ ...req, quality: 'best' }, tools, '/t', false).includes('-S'));
+  const best = buildDownloadArgs({ ...req, quality: 'best' }, tools, '/t', false);
+  assert.equal(best[best.indexOf('-S') + 1], 'vcodec:h264,acodec:aac');
+  const mkv = buildDownloadArgs({ ...req, container: 'mkv' }, tools, '/t', false);
+  assert.equal(mkv[mkv.indexOf('-S') + 1], 'res:1080', 'MKV henter beste kvalitet som før');
+  assert.ok(!buildDownloadArgs({ ...req, container: 'mkv', quality: 'best' }, tools, '/t', false).includes('-S'));
 });
 
 test('WAV får ikke innebygd miniatyrbilde', () => {
@@ -366,4 +371,30 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   const own = sanitizeSettings({ downloadDir: '/mine', quickMp3Dir: '/mp3', cutDownloadDir: '/til-klipp', joinDir: '', cutDownloadMode: 'audio' }, fresh);
   assert.deepEqual([own.quickMp3Dir, own.cutDownloadDir, own.joinDir, own.cutDownloadMode], ['/mp3', '/til-klipp', '', 'audio']);
   assert.equal(sanitizeSettings({ cutDownloadMode: 'gif' as never }, fresh).cutDownloadMode, 'video');
+});
+
+test('TV-vennlig MP4: bare det som ikke er H.264 eller AAC kodes om, og omslaget kopieres', () => {
+  const probe = (streams: object[]) => parseProbe(JSON.stringify({ format: { duration: '10' }, streams }), '/a/x.mp4', 1);
+  const vp9 = probe([{ index: 0, codec_type: 'video', codec_name: 'vp9', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'opus' },
+    { index: 2, codec_type: 'video', codec_name: 'mjpeg', disposition: { attached_pic: 1 } }]);
+  const p = tvPlan(vp9)!;
+  assert.deepEqual([p.encodeVideo, p.encodeAudio, p.coverIndex], [true, true, 2]);
+  const a = buildTvArgs('/a/x.mp4', '/a/y.mp4', p);
+  assert.equal(a[a.indexOf('-c:v:0') + 1], 'libx264');
+  assert.equal(a[a.indexOf('-pix_fmt') + 1], 'yuv420p');
+  assert.equal(a[a.indexOf('-c:a') + 1], 'aac');
+  assert.equal(a[a.indexOf('-c:v:1') + 1], 'copy');
+  assert.ok(a.includes('0:2') && !a.includes('-ss'), 'uten klipping kommer omslaget fra samme inndata');
+
+  const h264 = probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'opus' }]);
+  const q = tvPlan(h264)!;
+  assert.deepEqual([q.encodeVideo, q.encodeAudio, tvReady(q)], [false, true, false]);
+  const b = buildTvArgs('/a/x.mp4', '/a/y.mp4', q, { start: 2, end: 5 });
+  assert.equal(b[b.indexOf('-c:v:0') + 1], 'copy');
+  assert.deepEqual(b.slice(b.indexOf('-ss'), b.indexOf('-ss') + 4), ['-ss', '2.000', '-to', '5.000']);
+
+  assert.equal(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p10le' }]))!.encodeVideo, true, '10 bit H.264 spilles ikke overalt');
+  assert.equal(tvReady(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }]))!), true);
+  assert.equal(tvPlan(probe([{ index: 0, codec_type: 'audio', codec_name: 'aac' }])), undefined);
+  assert.equal(outputExtension(h264, 'tv'), '.mp4');
 });

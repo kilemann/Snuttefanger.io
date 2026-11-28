@@ -106,7 +106,7 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
           </label>
           <label className="field">{t('set.videoFormat')}
             <select value={settings.container} onChange={(e) => save({ container: e.target.value as VideoContainer })}>
-              <option value="mp4">MP4</option><option value="mkv">MKV</option>
+              <option value="mp4">{t('dl.mp4')}</option><option value="mkv">MKV</option>
             </select>
           </label>
           <label className="field">{t('set.audioFormat')}
