@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isLanguage } from '../../shared/i18n';
 import type { Settings } from '../../shared/types';
+import { isWhisperModel } from './SubtitleService';
 
 const QUALITIES = ['best', 2160, 1440, 1080, 720, 480];
 const CONTAINERS = ['mp4', 'mkv'];
@@ -31,6 +32,9 @@ export function sanitizeSettings(raw: Partial<Settings>, defaults: Settings): Se
     cutDownloadMode: raw.cutDownloadMode === 'video' || raw.cutDownloadMode === 'audio' ? raw.cutDownloadMode : defaults.cutDownloadMode,
     joinDir: typeof raw.joinDir === 'string' ? raw.joinDir : str(raw.exportDir, defaults.joinDir),
     removeSponsors: typeof raw.removeSponsors === 'boolean' ? raw.removeSponsors : defaults.removeSponsors,
+    whisperModel: isWhisperModel(raw.whisperModel) ? raw.whisperModel : defaults.whisperModel,
+    subsGpu: typeof raw.subsGpu === 'boolean' ? raw.subsGpu : defaults.subsGpu,
+    subsEmbed: typeof raw.subsEmbed === 'boolean' ? raw.subsEmbed : defaults.subsEmbed,
   };
 }
 

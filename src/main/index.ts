@@ -1,8 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type { ClipProject, CutBatch, CutRequest, DownloadRequest, JoinRequest, PreviewResult, InstallState, Job, Settings, ToolName } from '../shared/types';
+import type { ClipProject, CutBatch, CutRequest, DownloadRequest, JoinRequest, PreviewResult, InstallState, Job, Settings, SubtitleStatus, ToolName } from '../shared/types';
 import { CUT_MODES } from '../shared/types';
 import { languageFromLocale, msg, translate } from '../shared/i18n';
 import { mediaSrc, registerMediaHandler, registerSchemePrivileges } from './protocol';
@@ -11,6 +11,7 @@ import { DownloadRunner, assertHttpUrl, fetchUrlInfo, type DownloaderDeps } from
 import { CutRunner, MAX_CLIPS, isAudioTarget, outputExtension, safeFileName, validateCut } from './services/ExportService';
 import { JobQueue } from './services/JobQueue';
 import { TvRunner } from './services/TvService';
+import { MODELS, SubtitleRunner, WHISPER_MODELS, isWhisperModel, whisperExe } from './services/SubtitleService';
 import { JoinRunner, MAX_JOIN, joinPlan, renderJoin, sanitizeEffects, type JoinDeps, type RenderControl } from './services/JoinService';
 import { ProjectStore } from './services/ProjectStore';
 import { getWaveform } from './services/WaveformService';
@@ -51,7 +52,7 @@ app.whenReady().then(() => {
     downloadDir: join(app.getPath('videos'), 'Snuttefanger'), exportDir: '', quality: 'best', container: 'mp4', audioFormat: 'mp3',
     maxDownloads: 3, embedThumbnail: true, ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '',
     language: languageFromLocale(app.getLocale()), checkUpdates: true, dismissedVersion: '',
-    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true,
+    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true,
   });
   const binaries = new BinaryManager(join(data, 'bin'), () => settings.get(), (s: InstallState) => send('install', s));
   const queue = new JobQueue((jobs: Job[]) => send('jobs', jobs));
@@ -70,6 +71,22 @@ app.whenReady().then(() => {
   };
   queue.register('join', new JoinRunner(joinDeps));
   const projects = new ProjectStore(data);
+  // whisper-cli ligger i resources\whisper i den pakkede appen. SNUTT_WHISPER_DIR brukes under utvikling og testing.
+  const whisperDir = () => {
+    const dir = process.env.SNUTT_WHISPER_DIR || (app.isPackaged ? join(process.resourcesPath, 'whisper') : '');
+    return dir && existsSync(whisperExe(dir)) ? dir : null;
+  };
+  const modelDir = join(data, 'models');
+  const subtitles = new SubtitleRunner({
+    ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), whisperDir, modelDir, tempRoot,
+    model: () => settings.get().whisperModel, gpu: () => settings.get().subsGpu, embed: () => settings.get().subsEmbed,
+    modelSource: process.env.SNUTT_MODEL_URL || undefined,
+  });
+  queue.register('subs', subtitles);
+  const subtitleStatus = (): SubtitleStatus => ({
+    available: whisperDir() !== null,
+    models: WHISPER_MODELS.map((name) => ({ name, bytes: MODELS[name].bytes, downloaded: existsSync(subtitles.modelPath(name)) })),
+  });
   queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe') }));
   queue.register('export', new CutRunner({
     ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), exportDir: () => settings.get().exportDir, language: () => settings.get().language,
@@ -126,6 +143,19 @@ app.whenReady().then(() => {
     if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string' || !p)) throw new Error(msg('err.mode'));
     binaries.require('ffmpeg'); binaries.require('ffprobe');
     return paths.map((p) => queue.enqueue('tv', msg('job.tv', { title: basename(p) }), { input: p }));
+  });
+  ipcMain.handle('subs:start', (_e, paths: string[]) => {
+    if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string' || !p)) throw new Error(msg('err.mode'));
+    if (!whisperDir()) throw new Error(msg('err.noWhisper'));
+    binaries.require('ffmpeg'); binaries.require('ffprobe');
+    return paths.map((p) => queue.enqueue('subs', msg('job.subs', { title: basename(p) }), { input: p }));
+  });
+  ipcMain.handle('subs:status', () => subtitleStatus());
+  ipcMain.handle('subs:delete-model', async (_e, name: unknown) => {
+    if (!isWhisperModel(name)) throw new Error(msg('err.mode'));
+    if (queue.list().some((j) => j.kind === 'subs' && ['running', 'queued'].includes(j.status))) throw new Error(msg('err.subsBusy'));
+    await rm(subtitles.modelPath(name), { force: true });
+    return subtitleStatus();
   });
   ipcMain.handle('media:probe', (_e, path: string) => probeMedia(binaries.require('ffprobe'), path));
   ipcMain.handle('join:start', async (_e, req: JoinRequest) => {

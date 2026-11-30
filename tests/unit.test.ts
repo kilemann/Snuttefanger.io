@@ -17,6 +17,7 @@ import { PeakCollector } from '../src/main/services/WaveformService';
 import { snapToQuiet } from '../src/shared/waveform';
 import { alreadyTvFriendly, buildTvArgs, tvOutputPath, tvPlan, tvReady } from '../src/main/services/TvService';
 import { NO_EFFECTS } from '../src/shared/types';
+import { buildAudioArgs, buildEmbedArgs, buildWhisperArgs, countCues, embedCodec, isWhisperModel, parseWhisperProgress, srtPathFor } from '../src/main/services/SubtitleService';
 import { languageFromLocale, msg, translate, translateMessage } from '../src/shared/i18n';
 
 const tools = { ffmpeg: '/x/ffmpeg', deno: '/x/deno' };
@@ -365,7 +366,7 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   assert.equal(sanitizeSettings({ checkUpdates: false, dismissedVersion: '0.7.1' }, d).checkUpdates, false);
   assert.equal(sanitizeSettings({ checkUpdates: 'nei' as never }, d).checkUpdates, true);
   // Oppgradering fra 0.8: de nye mappene arver mappene som gjaldt før.
-  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true } as Settings;
+  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true } as Settings;
   const old = sanitizeSettings({ downloadDir: '/mine', exportDir: '/klipp' }, fresh);
   assert.deepEqual([old.quickMp3Dir, old.cutDownloadDir, old.joinDir, old.cutDownloadMode], ['/mine', '/mine', '/klipp', 'video']);
   const neu = sanitizeSettings({}, fresh);
@@ -444,4 +445,30 @@ test('flere filer TV-vennlige: nytt navn med (TV), og ferdige MP4-filer hoppes o
   assert.equal(alreadyTvFriendly('/a/x.MP4', ready), true);
   assert.equal(alreadyTvFriendly('/a/x.mkv', ready), false, 'MKV flyttes til MP4');
   assert.equal(alreadyTvFriendly('/a/x.mp4', { ...ready, encodeAudio: true }), false);
+});
+
+test('undertekster: whisper-argumenter, fremdrift, filnavn og innlegging', () => {
+  const a = buildWhisperArgs({ model: '/m/ggml-small.en.bin', wav: '/t/audio.wav', outBase: '/t/subs', gpu: false, threads: 8 });
+  assert.equal(a[a.indexOf('-l') + 1], 'en');
+  assert.ok(a.includes('-osrt') && a.includes('-pp') && a.includes('-ng'), 'SRT, fremdrift og ingen GPU når det er slått av');
+  assert.equal(a[a.indexOf('-of') + 1], '/t/subs');
+  assert.ok(!buildWhisperArgs({ model: 'm', wav: 'w', outBase: 'o', gpu: true, threads: 1 }).includes('-ng'));
+  assert.equal(parseWhisperProgress('whisper_print_progress_callback: progress =  45%'), 45);
+  assert.equal(parseWhisperProgress('whisper_init_from_file'), null);
+  const w = buildAudioArgs('/v/Film.mkv', '/t/audio.wav');
+  assert.deepEqual(w.slice(w.indexOf('-ac'), w.indexOf('-ac') + 6), ['-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le']);
+
+  const dir = mkdtempSync(join(tmpdir(), 'snutt-srt-'));
+  const film = join(dir, 'Film.mp4');
+  assert.equal(srtPathFor(film), join(dir, 'Film.srt'));
+  writeFileSync(join(dir, 'Film.srt'), '');
+  assert.equal(srtPathFor(film), join(dir, 'Film.en.srt'), 'en eksisterende SRT-fil overskrives aldri');
+  assert.deepEqual(['a.mp4', 'a.MOV', 'a.mkv', 'a.webm', 'a.mp3'].map(embedCodec), ['mov_text', 'mov_text', 'srt', null, null]);
+  const e = buildEmbedArgs('/v/a.mp4', '/t/s.srt', '/t/out.mp4', 'mov_text');
+  assert.deepEqual(e.slice(e.indexOf('-map'), e.indexOf('-map') + 8), ['-map', '0', '-map', '-0:s?', '-map', '-0:d?', '-map', '1:0']);
+  assert.equal(e[e.indexOf('-c') + 1], 'copy');
+  assert.equal(e[e.indexOf('-c:s') + 1], 'mov_text');
+  assert.equal(countCues('1\n00:00:00,000 --> 00:00:02,000\nHei\n\n2\r\n00:00:02,000 --> 00:00:03,000\nDu\n'), 2);
+  assert.equal(countCues(''), 0);
+  assert.ok(isWhisperModel('small.en') && !isWhisperModel('toString') && !isWhisperModel('tiny'));
 });

@@ -2,6 +2,14 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.13.0 (2026-11-30)
+
+### Added
+- Make English subtitles in Cut: choose one or more videos or audio files, and the speech is turned into subtitles with whisper.cpp on this PC. Nothing is sent anywhere.
+- The subtitles are saved as an SRT file next to the file, with the same name. If that file exists, the new one is called .en.srt. They are also added inside MP4, M4V, MOV and MKV files without re-encoding, which can be turned off under Settings.
+- Choice of model under Settings: Base, Small (default), Medium or Large v3 Turbo. The model is downloaded from Hugging Face the first time and checked against the SHA-1 from whisper.cpp.
+- whisper.cpp 1.9.6 comes with the app, built by GitHub Actions with Vulkan. The graphics card is used when there is one, and otherwise the processor.
+
 ## 0.12.1 (2026-11-30)
 
 ### Fixed

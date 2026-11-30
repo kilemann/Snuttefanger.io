@@ -10,7 +10,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,7 +19,55 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm test
+      # whisper.cpp for undertekster. Upstream lager ikke Vulkan-utgave for Windows, så den bygges her og legges i appen.
+      # Med GGML_BACKEND_DL lastes Vulkan og CPU-variantene ved oppstart. Mangler Vulkan på PC-en, brukes prosessoren.
+      - name: Hent bygget whisper.cpp fra hurtigbufferen
+        id: whisper-cache
+        uses: actions/cache@v4
+        with:
+          path: whisper-bin
+          key: whisper-v1.9.6-96ec4d98-vulkan-1.4.357.0-r1
+      - name: Bygg whisper.cpp med Vulkan
+        if: steps.whisper-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          WHISPER_TAG: v1.9.6
+          WHISPER_COMMIT: 96ec4d9823e9d0211944172da35f9f29134af990
+          VULKAN_VERSION: 1.4.357.0
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fsSL -o "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
+          $env:VULKAN_SDK = "C:\VulkanSDK\$env:VULKAN_VERSION"
+          $env:PATH = "$env:VULKAN_SDK\Bin;$env:PATH"
+          $src = "$env:RUNNER_TEMP\whisper.cpp"; $build = "$env:RUNNER_TEMP\whisper-build"
+          git clone --depth 1 --branch $env:WHISPER_TAG https://github.com/ggml-org/whisper.cpp $src
+          $sha = git -C $src rev-parse HEAD
+          if ($sha -ne $env:WHISPER_COMMIT) { throw "Uventet commit $sha for $env:WHISPER_TAG" }
+          cmake -S $src -B $build -DGGML_VULKAN=ON -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=ON -DWHISPER_SDL2=OFF -DWHISPER_BUILD_TESTS=OFF
+          if ($LASTEXITCODE -ne 0) { throw 'cmake feilet' }
+          cmake --build $build --config Release -j $env:NUMBER_OF_PROCESSORS
+          if ($LASTEXITCODE -ne 0) { throw 'Bygget feilet' }
+          New-Item -ItemType Directory whisper-bin | Out-Null
+          $bin = "$build\bin\Release"
+          Copy-Item "$bin\whisper-cli.exe" whisper-bin
+          Copy-Item "$bin\*.dll" whisper-bin
+          # MSVC-kjøretiden og OpenMP legges ved siden av, så det virker uten Visual C++ Redistributable.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $redist = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { $_.Name -match '^\d+\.' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          Get-ChildItem "$($redist.FullName)\x64" -Recurse -Include vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll, vcomp140.dll | Copy-Item -Destination whisper-bin
+          # Vulkan-lasteren hører til skjermkortdriveren og skal ikke følge med.
+          Remove-Item whisper-bin\vulkan-1.dll -ErrorAction SilentlyContinue
+          Copy-Item "$src\LICENSE" whisper-bin\LICENSE-whisper.cpp.txt
+          Get-ChildItem whisper-bin | Format-Table Name, Length
+      - name: Sjekk at whisper-cli starter
+        shell: pwsh
+        run: |
+          $out = & .\whisper-bin\whisper-cli.exe --help 2>&1
+          if ($LASTEXITCODE -ne 0) { $out | Select-Object -Last 20; throw "whisper-cli startet ikke ($LASTEXITCODE)" }
       - run: node --test --test-timeout=900000 dist/tests/integration.test.js
+        env:
+          SNUTT_TEST_WHISPER: whisper-bin
       - run: npm run dist
       - name: Test GUI-et i den pakkede appen
         run: |
@@ -33,6 +81,7 @@ jobs:
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\Snuttefanger\Snuttefanger.exe'
           if (-not (Test-Path $exe)) { throw "Fant ikke $exe etter installasjon" }
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Snuttefanger.lnk'))) { throw 'Snarveien på skrivebordet mangler' }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Snuttefanger\resources\whisper\whisper-cli.exe'))) { throw 'whisper-cli mangler i den installerte appen' }
           node tests/e2e-win.cjs $exe
       # Ingen kopi under Actions for bygg på main eller versjonstagg: installasjonsfil og ZIP ligger under Releases.
       # Andre bygg (manuell kjøring på annen gren) får en kopi i 3 dager.

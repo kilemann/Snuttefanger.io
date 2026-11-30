@@ -10,6 +10,8 @@ export interface RunOptions {
   onStderrLine?: (line: string) => void;
   keepOutput?: boolean;
   timeoutMs?: number;
+  /** Arbeidsmappe for prosessen. */
+  cwd?: string;
 }
 
 const active = new Set<ChildProcess>();
@@ -50,6 +52,7 @@ export function runProcess(command: string, args: string[], options: RunOptions 
     windowsHide: true,
     detached: process.platform !== 'win32',
     stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: options.cwd,
     env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
   });
   active.add(child);

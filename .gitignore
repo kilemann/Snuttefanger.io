@@ -12,3 +12,4 @@ cookies*.txt
 *.flac
 *.wav
 bin/
+whisper-bin/

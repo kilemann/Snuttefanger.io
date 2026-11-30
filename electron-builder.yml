@@ -7,6 +7,10 @@ files:
   - dist/preload/**
   - dist/renderer/**
   - package.json
+# whisper.cpp med Vulkan, bygget av GitHub Actions (se build.yml).
+extraResources:
+  - from: whisper-bin
+    to: whisper
 win:
   icon: build/icon.png
   # Gjelder ZIP-filen. Installasjonsprogrammet har eget navn under nsis.

@@ -1,6 +1,15 @@
 import type { Language } from './i18n';
 
-export type JobKind = 'download' | 'export' | 'join' | 'tv';
+export type JobKind = 'download' | 'export' | 'join' | 'tv' | 'subs';
+
+/** whisper.cpp-modeller for engelsk tale. */
+export type WhisperModel = 'base.en' | 'small.en' | 'medium.en' | 'large-v3-turbo';
+
+export interface SubtitleStatus {
+  /** whisper-cli følger med appen. */
+  available: boolean;
+  models: { name: WhisperModel; bytes: number; downloaded: boolean }[];
+}
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'canceled';
 
 export interface JobProgress {
@@ -180,6 +189,12 @@ export interface Settings {
   cutDownloadMode: 'audio' | 'video';
   /** Fjern sponsorbiter fra YouTube-videoer med SponsorBlock. */
   removeSponsors: boolean;
+  /** Modell for undertekster. */
+  whisperModel: WhisperModel;
+  /** Bruk skjermkortet (Vulkan) når det finnes. */
+  subsGpu: boolean;
+  /** Legg undertekstene inni videofilen i tillegg til .srt-filen. */
+  subsEmbed: boolean;
   /** Mappe for skjøtede filer. Tom betyr samme mappe som første fil. */
   joinDir: string;
 }
@@ -235,6 +250,10 @@ export interface SnuttApi {
   startCuts(batch: CutBatch): Promise<string[]>;
   /** Gjør filene TV-vennlige. Nye filer lagres ved siden av, med «(TV)» i navnet. */
   startTv(paths: string[]): Promise<string[]>;
+  /** Lager engelske undertekster fra talen. */
+  startSubtitles(paths: string[]): Promise<string[]>;
+  getSubtitleStatus(): Promise<SubtitleStatus>;
+  deleteModel(name: WhisperModel): Promise<SubtitleStatus>;
   getJobs(): Promise<Job[]>;
   pauseJob(id: string): Promise<void>;
   resumeJob(id: string): Promise<void>;

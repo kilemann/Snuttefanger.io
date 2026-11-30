@@ -45,7 +45,7 @@ export function QueueView({ jobs, onOpen, onAddToJoin, joinPaths }: { jobs: Job[
           <div className="job-actions">
             {job.status === 'done' && job.outputPath && (
               <>
-                <button className="btn" onClick={() => onOpen(job.outputPath!)}>{t('q.open')}</button>
+                {!/\.srt$/i.test(job.outputPath) && <button className="btn" onClick={() => onOpen(job.outputPath!)}>{t('q.open')}</button>}
                 <button className="btn" onClick={() => api.showInFolder(job.outputPath!)}>{t('q.show')}</button>
                 {AUDIO_EXT.test(job.outputPath) && (joinPaths.includes(job.outputPath)
                   ? <span className="ok small" style={{ alignSelf: 'center' }}>{t('join.added')}</span>

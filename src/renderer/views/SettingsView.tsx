@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LANGUAGES, type Language, type TextKey } from '../../shared/i18n';
-import type { AudioFormat, InstallState, Quality, Settings, ToolName, ToolStatus, VideoContainer } from '../../shared/types';
+import type { AudioFormat, InstallState, Quality, Settings, SubtitleStatus, ToolName, ToolStatus, VideoContainer, WhisperModel } from '../../shared/types';
 import { cleanError } from '../main';
 import { FolderRow } from './FolderRow';
 import { t, tm } from '../i18n';
@@ -16,7 +16,12 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { void api.getTools().then(setTools); return api.onInstall(setInstall); }, []);
+  const [subs, setSubs] = useState<SubtitleStatus | null>(null);
+  useEffect(() => { void api.getTools().then(setTools); void api.getSubtitleStatus().then(setSubs); return api.onInstall(setInstall); }, []);
+  const deleteModel = async (name: WhisperModel) => {
+    setError(null);
+    try { setSubs(await api.deleteModel(name)); } catch (e) { setError(cleanError(e)); }
+  };
 
   const save = async (patch: Partial<Settings>) => onChange(await api.saveSettings(patch));
   const runInstall = async (action: () => Promise<ToolStatus[]>) => {
@@ -93,6 +98,31 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
         <FolderRow label={t('set.downloads')} value={settings.downloadDir} onChange={(d) => save({ downloadDir: d })} />
         <FolderRow label={t('set.clips')} value={settings.exportDir} emptyText={t('set.sameFolder')} resetText={t('set.useOriginal')} onChange={(d) => save({ exportDir: d })} />
         <FolderRow label={t('set.joinDir')} value={settings.joinDir} emptyText={t('set.sameAsFirst')} resetText={t('set.useFirst')} onChange={(d) => save({ joinDir: d })} />
+      </div>
+
+      <div className="section">
+        <h2>{t('set.subs')}</h2>
+        {subs && !subs.available && <p className="error small">{t('set.subsMissing')}</p>}
+        <label className="field" style={{ maxWidth: 420 }}>{t('set.subsModel')}
+          <select aria-label={t('set.subsModel')} value={settings.whisperModel} onChange={(e) => save({ whisperModel: e.target.value as WhisperModel })}>
+            {(subs?.models ?? []).map((m) => <option key={m.name} value={m.name}>{t(`model.${m.name}` as TextKey)}{m.downloaded ? `, ${t('set.modelReady')}` : ''}</option>)}
+          </select>
+        </label>
+        <p className="muted small" style={{ marginTop: 6 }}>{t('set.subsNote')}</p>
+        {subs?.models.filter((m) => m.downloaded).map((m) => (
+          <div key={m.name} className="row small" style={{ marginTop: 4 }}>
+            <span className="grow">{t(`model.${m.name}` as TextKey)}, {t('set.modelReady')}</span>
+            <button className="btn" onClick={() => deleteModel(m.name)}>{t('set.modelDelete')}</button>
+          </div>
+        ))}
+        <label className="row small" style={{ marginTop: 10 }}>
+          <input type="checkbox" checked={settings.subsGpu} onChange={(e) => save({ subsGpu: e.target.checked })} />
+          {t('set.subsGpu')}
+        </label>
+        <label className="row small" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={settings.subsEmbed} onChange={(e) => save({ subsEmbed: e.target.checked })} />
+          {t('set.subsEmbed')}
+        </label>
       </div>
 
       <div className="section">

@@ -2,7 +2,7 @@
 // Kjører på Linux her og på Windows i GitHub Actions. Mappenavnet har æøå med vilje.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { BinaryManager } from '../src/main/services/BinaryManager';
 import { DownloadRunner, fetchUrlInfo, type DownloaderDeps } from '../src/main/services/DownloaderService';
 import { CutRunner } from '../src/main/services/ExportService';
 import { TvRunner } from '../src/main/services/TvService';
+import { SubtitleRunner } from '../src/main/services/SubtitleService';
 import { JobQueue } from '../src/main/services/JobQueue';
 import { JoinRunner } from '../src/main/services/JoinService';
 import { ProjectStore } from '../src/main/services/ProjectStore';
@@ -437,4 +438,39 @@ test('gamle videoformater blir TV-vennlige: linjeflettet MPEG-2 i VOB, odde mål
   const ow = await probeMedia(bin.require('ffprobe'), jw.outputPath!);
   assert.deepEqual(ow.streams.map((s) => s.codec), ['h264', 'aac']);
   assert.ok(jw.outputPath!.endsWith('Gammel mobil (TV).mp4'));
+});
+
+// Krever whisper-cli (SNUTT_TEST_WHISPER) og nett til Hugging Face. Kjøres i GitHub Actions.
+test('undertekster: engelsk tale blir SRT ved siden av og legges inn i MP4 uten omkoding', { skip: !process.env.SNUTT_TEST_WHISPER }, async () => {
+  const dir = join(work, 'tekst æøå');
+  mkdirSync(dir, { recursive: true });
+  const video = join(dir, 'Tale.mp4');
+  await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25', '-i', join(process.cwd(), 'tests', 'fixtures', 'jfk.mp3'), '-shortest',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', video);
+  const before = await probeMedia(bin.require('ffprobe'), video);
+  const runner = new SubtitleRunner({
+    ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), whisperDir: () => join(process.cwd(), process.env.SNUTT_TEST_WHISPER!),
+    modelDir: join(root, 'models'), tempRoot: join(root, 'tmp-subs'), model: () => 'tiny.en' as never, gpu: () => true, embed: () => true,
+    models: { 'tiny.en': { file: 'ggml-tiny.en.bin', sha1: 'c78c86eb1a8faa21b369bcd33207cc90d64ae9df', bytes: 75 * 2 ** 20 } },
+  });
+  const queue = new JobQueue(() => {});
+  queue.register('subs', runner);
+  queue.enqueue('subs', 'tale', { input: video });
+  const job = await waitFor(queue, (j) => ['done', 'failed'].includes(j.status), 600_000);
+  assert.equal(job.status, 'done', job.error ?? '');
+  assert.equal(job.outputPath, video);
+  const srt = readFileSync(join(dir, 'Tale.srt'), 'utf8');
+  assert.match(srt, /^1\r?\n00:00:0\d,\d{3} --> /, srt);
+  assert.match(srt.toLowerCase(), /country/, srt);
+  const after = await probeMedia(bin.require('ffprobe'), video);
+  assert.deepEqual(after.streams.map((s) => s.codec), ['h264', 'aac', 'mov_text']);
+  assert.ok(Math.abs(after.durationSeconds - before.durationSeconds) < 0.1);
+  assert.equal(readdirSync(dir).filter((f) => f.includes('snutt-old')).length, 0, 'ingen reservefil blir liggende');
+
+  // Andre gang finnes Tale.srt, så den nye blir Tale.en.srt, og undertekstene i videoen byttes ut, ikke dobles.
+  queue.enqueue('subs', 'tale 2', { input: video });
+  const again = await waitFor(queue, (j) => ['done', 'failed'].includes(j.status), 600_000);
+  assert.equal(again.status, 'done', again.error ?? '');
+  assert.ok(existsSync(join(dir, 'Tale.en.srt')));
+  assert.equal((await probeMedia(bin.require('ffprobe'), video)).streams.filter((s) => s.type === 'subtitle').length, 1);
 });

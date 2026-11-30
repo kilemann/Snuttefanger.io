@@ -237,6 +237,11 @@ const assert = require('node:assert/strict');
   await page.getByRole('heading', { name: 'Tools' }).waitFor();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: join(shots, '5-innstillinger.png') });
+  // Undertekster: Small er standard, og alle fire modeller kan velges
+  await page.getByRole('heading', { name: 'Subtitles (English)' }).scrollIntoViewIfNeeded();
+  assert.equal(await page.getByLabel('Model', { exact: true }).inputValue(), 'small.en');
+  assert.equal(await page.getByLabel('Model', { exact: true }).locator('option').count(), 4);
+  await page.screenshot({ path: join(shots, '18-undertekster.png') });
   await page.getByLabel('Simultaneous downloads').selectOption('2');
 
   // 1. Hurtig MP3: lim inn lenken, og lyden lastes ned som MP3 til sin egen mappe uten flere klikk

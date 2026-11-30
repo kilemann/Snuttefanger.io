@@ -42,7 +42,7 @@ html[data-lang="en"] [lang="nb"], html[data-lang="nb"] [lang="en"]:not(html) { d
 </head>
 <body><main>
 <header class="brand-row">
-  <h1 class="brand">Snuttefanger</h1><span class="ver" id="ver">v0.12.1</span>
+  <h1 class="brand">Snuttefanger</h1><span class="ver" id="ver">v0.13.0</span>
   <button class="infobtn" id="infobtn" aria-label="About and help / Om appen og hjelp" title="About and help / Om appen og hjelp">i</button>
   <button class="lang" id="langbtn"><span lang="en">Norsk</span><span lang="nb">English</span></button>
 </header>
@@ -70,11 +70,13 @@ html[data-lang="en"] [lang="nb"], html[data-lang="nb"] [lang="en"]:not(html) { d
     <ul>
       <li>Downloads video or audio only, with a choice of quality and format. MP4 files use H.264 and AAC, so they play on TVs. Playlists, and removal of sponsor segments from YouTube videos.</li>
       <li>Pauses, resumes and cancels downloads.</li>
+      <li>Makes English subtitles from speech, on your own PC.</li>
       <li>Joins audio files into one file, with effects such as speed, fade and removal of silence.</li>
       <li>Cuts 1 to 10 clips from a file. Each clip becomes its own file, as video and audio or audio only in the format you choose, and the original is not changed.</li>
     </ul>
     <h4>Versions</h4>
     <div class="versions">
+      <b>v0.13.0</b><span>English subtitles from speech with whisper.cpp, on this PC. The graphics card is used through Vulkan when there is one. SRT next to the file, and inside MP4 and MKV.</span>
       <b>v0.12.1</b><span>Old video formats (WMV, MPG, VOB, MTS, 3GP and more) can be chosen directly. Interlaced video is deinterlaced when it is made TV-friendly.</span>
       <b>v0.12.0</b><span>Playlists in Custom download. Make several files TV-friendly at once. SponsorBlock removes sponsor segments from YouTube videos. Loop in Cut.</span>
       <b>v0.11.0</b><span>MP4 is TV-friendly: H.264 and AAC are chosen first, and other formats are re-encoded. New TV-friendly MP4 choice for clips.</span>
@@ -104,11 +106,13 @@ html[data-lang="en"] [lang="nb"], html[data-lang="nb"] [lang="en"]:not(html) { d
     <ul>
       <li>Laste ned video eller bare lyd, med valg av kvalitet og format. MP4-filer bruker H.264 og AAC, så de spilles på TV. Spillelister, og fjerning av sponsorbiter fra YouTube-videoer.</li>
       <li>Pause, fortsette og avbryte nedlastinger.</li>
+      <li>Lage engelske undertekster fra tale, på din egen PC.</li>
       <li>Skjøte lydfiler til én fil, med effekter som hastighet, fade og fjerning av stillhet.</li>
       <li>Klippe ut 1 til 10 snutter fra en fil. Hver snutt blir en egen fil, som video og lyd eller bare lyd i formatet du velger, og originalen endres ikke.</li>
     </ul>
     <h4>Versjoner</h4>
     <div class="versions">
+      <b>v0.13.0</b><span>Engelske undertekster fra tale med whisper.cpp, på denne PC-en. Skjermkortet brukes via Vulkan når det finnes. SRT ved siden av filen, og inni MP4 og MKV.</span>
       <b>v0.12.1</b><span>Gamle videoformater (WMV, MPG, VOB, MTS, 3GP med flere) kan velges direkte. Linjeflettet video får fjernet linjeflettingen når den gjøres TV-vennlig.</span>
       <b>v0.12.0</b><span>Spillelister i Tilpasset nedlasting. Gjør flere filer TV-vennlige samtidig. SponsorBlock fjerner sponsorbiter fra YouTube-videoer. Løkke i Klipp.</span>
       <b>v0.11.0</b><span>MP4 er TV-vennlig: H.264 og AAC velges først, og andre formater kodes om. Nytt valg TV-vennlig MP4 for klipp.</span>
