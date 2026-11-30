@@ -13,3 +13,4 @@ cookies*.txt
 *.wav
 bin/
 whisper-bin/
+!tests/fixtures/*.mp3
