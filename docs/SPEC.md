@@ -47,6 +47,7 @@ Planned: `WaveformService` in phase 3 and `HistoryService` in phase 4. The timel
 - **Audio only:** The first audio track is copied into a container that holds the codec unchanged.
 - **Audio formats:** FLAC and WAV from websites do not sound better than the source. The GUI says so.
 - **TV-friendly MP4:** Samsung's 2021 TV specification does not list VP9 in MP4, which is what YouTube usually gives. MP4 downloads sort with `-S vcodec:h264,res,acodec:aac` (best codec no better than H.264), and anything that is still not H.264 (8-bit 4:2:0) and AAC is re-encoded with libx264 and AAC after the download. The Cut mode `tv` does the same for clips.
+- **Old and interlaced video:** When video is re-encoded for TV, interlaced sources (ffprobe `field_order` tt, bb, tb or bt) go through `bwdif=mode=send_field:deint=interlaced`, and odd sizes are scaled to even ones, which H.264 4:2:0 needs.
 - **Playlists:** Info is read with `--flat-playlist`, so only the list is fetched. Each selected video becomes its own download job with `--playlist-items 1`, saved in a subfolder named after the list with the list number first.
 - **SponsorBlock:** `--sponsorblock-remove sponsor` (YouTube only). The segment is cut without re-encoding.
 - **YouTube:** yt-dlp uses Deno as its JavaScript runtime.

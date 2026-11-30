@@ -19,7 +19,11 @@ export interface TvPlan {
   encodeAudio: boolean;
   /** Omslagsbildet, som kopieres med. */
   coverIndex?: number;
+  /** Linjeflettet video som kodes om, får linjeflettingen fjernet. Ellers blir det striper i bevegelse. */
+  deinterlace?: boolean;
 }
+
+const INTERLACED = ['tt', 'bb', 'tb', 'bt'];
 
 const TV_PIX_FMTS = ['yuv420p', 'yuvj420p'];
 
@@ -29,9 +33,12 @@ export function tvPlan(info: MediaInfo): TvPlan | undefined {
   if (!video) return undefined;
   const audio = info.streams.find((s) => s.type === 'audio');
   const cover = info.streams.find((s) => s.attachedPic && ['mjpeg', 'png'].includes(s.codec));
+  const encodeVideo = video.codec !== 'h264' || (!!video.pixFmt && !TV_PIX_FMTS.includes(video.pixFmt));
   return {
     videoIndex: video.index,
-    encodeVideo: video.codec !== 'h264' || (!!video.pixFmt && !TV_PIX_FMTS.includes(video.pixFmt)),
+    encodeVideo,
+    // Linjeflettet H.264 som kopieres, beholder merkingen, og TV-en fjerner linjeflettingen selv.
+    deinterlace: encodeVideo && INTERLACED.includes(video.fieldOrder ?? ''),
     audioIndex: audio?.index,
     encodeAudio: !!audio && audio.codec !== 'aac',
     coverIndex: cover?.index,
@@ -41,6 +48,14 @@ export function tvPlan(info: MediaInfo): TvPlan | undefined {
 export function tvReady(plan: TvPlan): boolean { return !plan.encodeVideo && !plan.encodeAudio; }
 
 export const TV_VIDEO_ENCODE = ['-c:v:0', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-profile:v:0', 'high'];
+
+/**
+ * bwdif lager ett bilde per halvbilde, så 50i blir 50p og bevegelse blir like jevn som før. Bare bilder merket som linjeflettet endres.
+ * H.264 med 4:2:0 krever partall bredde og høyde, som gamle filer ikke alltid har.
+ */
+export function tvVideoFilter(plan: TvPlan): string {
+  return [...(plan.deinterlace ? ['bwdif=mode=send_field:parity=auto:deint=interlaced'] : []), 'scale=trunc(iw/2)*2:trunc(ih/2)*2'].join(',');
+}
 export const TV_AUDIO_ENCODE = ['-c:a', 'aac', '-b:a', '192k'];
 
 /**
@@ -58,7 +73,7 @@ export function buildTvArgs(input: string, output: string, plan: TvPlan, range?:
     '-map', `0:${plan.videoIndex}`,
     ...(plan.audioIndex !== undefined ? ['-map', `0:${plan.audioIndex}`] : []),
     ...(cover !== undefined ? ['-map', `${coverFrom}:${cover}`] : []),
-    ...(plan.encodeVideo ? TV_VIDEO_ENCODE : ['-c:v:0', 'copy']),
+    ...(plan.encodeVideo ? ['-filter:v:0', tvVideoFilter(plan), ...TV_VIDEO_ENCODE] : ['-c:v:0', 'copy']),
     ...(cover !== undefined ? ['-c:v:1', 'copy', '-disposition:v:1', 'attached_pic'] : []),
     ...(plan.audioIndex === undefined ? [] : plan.encodeAudio ? TV_AUDIO_ENCODE : ['-c:a', 'copy']),
     '-map_metadata', '0', '-movflags', '+faststart', '-avoid_negative_ts', 'make_zero',

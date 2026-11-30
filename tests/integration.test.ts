@@ -406,3 +406,35 @@ test('flere filer TV-vennlige: VP9 kodes om ved siden av, H.264 og AAC i MP4 hop
   assert.equal(jb.outputPath, bigFile, 'ingen ny fil for en fil som allerede er TV-vennlig');
   assert.match(jb.note ?? '', /tvAlready/);
 });
+
+test('gamle videoformater blir TV-vennlige: linjeflettet MPEG-2 i VOB, odde mål og WMV', async () => {
+  const dir = join(work, 'gamle');
+  mkdirSync(dir, { recursive: true });
+  // DVD-lignende: linjeflettet MPEG-2 (25i, øverste halvbilde først) med MP2-lyd i MPEG-PS. Bredden er odde.
+  const vob = join(dir, 'Ferie 1998.vob');
+  await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=721x576:rate=50', '-f', 'lavfi', '-i', 'sine', '-t', '4',
+    '-vf', 'tinterlace=interleave_top,setfield=tff', '-c:v', 'mpeg2video', '-flags', '+ilme+ildct', '-b:v', '6M',
+    '-c:a', 'mp2', '-f', 'vob', vob);
+  const wmv = join(dir, 'Gammel mobil.wmv');
+  await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=15', '-f', 'lavfi', '-i', 'sine', '-t', '3', '-c:v', 'wmv2', '-c:a', 'wmav2', wmv);
+  const src = await probeMedia(bin.require('ffprobe'), vob);
+  assert.equal(src.streams.find((s) => s.type === 'video')!.fieldOrder, 'tt', 'testfilen er linjeflettet');
+
+  const queue = new JobQueue(() => {});
+  queue.register('tv', new TvRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe') }));
+  const ids = [vob, wmv].map((input) => queue.enqueue('tv', input, { input }));
+  await waitFor(queue, () => queue.list().every((j) => ['done', 'failed'].includes(j.status)));
+  const [jv, jw] = ids.map((id) => queue.list().find((j) => j.id === id)!);
+  assert.equal(jv.status, 'done', jv.error ?? '');
+  assert.equal(jw.status, 'done', jw.error ?? '');
+
+  const out = await runProcess(bin.require('ffprobe'), ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,field_order,avg_frame_rate', '-of', 'json', jv.outputPath!], { keepOutput: true }).result;
+  const v = JSON.parse(out.stdout).streams[0];
+  assert.deepEqual([v.codec_name, v.width, v.height, v.field_order, v.avg_frame_rate], ['h264', 720, 576, 'progressive', '50/1'], JSON.stringify(v));
+  const ov = await probeMedia(bin.require('ffprobe'), jv.outputPath!);
+  assert.deepEqual(ov.streams.map((s) => s.codec), ['h264', 'aac']);
+  assert.ok(Math.abs(ov.durationSeconds - 4) < 0.3, `varighet ${ov.durationSeconds}`);
+  const ow = await probeMedia(bin.require('ffprobe'), jw.outputPath!);
+  assert.deepEqual(ow.streams.map((s) => s.codec), ['h264', 'aac']);
+  assert.ok(jw.outputPath!.endsWith('Gammel mobil (TV).mp4'));
+});

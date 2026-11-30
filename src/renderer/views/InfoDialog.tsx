@@ -25,7 +25,7 @@ const CONTENT: Record<Language, Content> = {
         'Choose the number of clips, from 1 to 10. Each clip becomes its own file.',
         'Choose Video and audio or Audio only for each clip. Audio only uses the first audio track and is saved as MP3 unless you choose another format.',
         'TV-friendly MP4 saves a video clip as H.264 and AAC, which plays on almost all TVs. What is not already in that format is re-encoded, which takes longer.',
-        'Make files TV-friendly converts one or more videos at once. New files are saved next to them with (TV) in the name.',
+        'Make files TV-friendly converts one or more videos at once. New files are saved next to them with (TV) in the name. Old formats such as WMV, MPG, VOB, MTS and 3GP work too, and interlaced video is deinterlaced.',
         'Loop plays the selected clip over and over, so it is easier to adjust start and end.',
         'For audio clips, choose the audio format. Original keeps the audio unchanged. MP3, M4A and Opus play almost everywhere, but cost a little quality.',
         'Select the clip you are working on, and set start and end with the buttons, the keys or the strip.',
@@ -60,6 +60,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versions',
     versions: [
+      ['v0.12.1', 'Old video formats (WMV, MPG, VOB, MTS, 3GP and more) can be chosen directly. Interlaced video is deinterlaced when it is made TV-friendly.'],
       ['v0.12.0', 'Playlists in Custom download. Make several files TV-friendly at once. SponsorBlock removes sponsor segments from YouTube videos. Loop in Cut.'],
       ['v0.11.0', 'MP4 is TV-friendly: H.264 and AAC are chosen first, and other formats are re-encoded. New TV-friendly MP4 choice for clips.'],
       ['v0.10.0', 'Folders are chosen under Settings only. Clearer download parts, with Custom download as the new name. Clearer clip lines and numbers. MP3 is chosen first for audio clips.'],
@@ -96,7 +97,7 @@ const CONTENT: Record<Language, Content> = {
         'Velg antall klipp, fra 1 til 10. Hvert klipp blir en egen fil.',
         'Velg Video og lyd eller Bare lyd for hvert klipp. Bare lyd bruker første lydspor og lagres som MP3, med mindre du velger et annet format.',
         'TV-vennlig MP4 lagrer et videoklipp som H.264 og AAC, som spilles på nesten alle TV-er. Det som ikke allerede har det formatet, kodes om. Det tar lengre tid.',
-        'Gjør filer TV-vennlige gjør om én eller flere videoer samtidig. Nye filer lagres ved siden av, med (TV) i navnet.',
+        'Gjør filer TV-vennlige gjør om én eller flere videoer samtidig. Nye filer lagres ved siden av, med (TV) i navnet. Gamle formater som WMV, MPG, VOB, MTS og 3GP virker også, og linjeflettet video får fjernet linjeflettingen.',
         'Løkke spiller valgt klipp om og om igjen, så det er lettere å justere start og slutt.',
         'For lydklipp velger du lydformat. Original beholder lyden uendret. MP3, M4A og Opus spilles nesten overalt, men koster litt kvalitet.',
         'Merk hvilket klipp du jobber med, og sett start og slutt med knappene, tastene eller stripen.',
@@ -131,6 +132,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versjoner',
     versions: [
+      ['v0.12.1', 'Gamle videoformater (WMV, MPG, VOB, MTS, 3GP med flere) kan velges direkte. Linjeflettet video får fjernet linjeflettingen når den gjøres TV-vennlig.'],
       ['v0.12.0', 'Spillelister i Tilpasset nedlasting. Gjør flere filer TV-vennlige samtidig. SponsorBlock fjerner sponsorbiter fra YouTube-videoer. Løkke i Klipp.'],
       ['v0.11.0', 'MP4 er TV-vennlig: H.264 og AAC velges først, og andre formater kodes om. Nytt valg TV-vennlig MP4 for klipp.'],
       ['v0.10.0', 'Mapper velges bare under Innstillinger. Tydeligere deler i Last ned, med Tilpasset nedlasting som nytt navn. Tydeligere streker og tall i Klipp. MP3 er førstevalg for lydklipp.'],

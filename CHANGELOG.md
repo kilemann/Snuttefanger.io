@@ -2,6 +2,15 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.12.1 (2026-11-30)
+
+### Fixed
+- Interlaced video (DV, DVD, video cameras, TV recordings) gave striped edges on moving objects after it was made TV-friendly. Such video is now deinterlaced with the FFmpeg filter bwdif, one frame per field, so 50i becomes 50p. H.264 that is only copied keeps its interlace flags, and the TV handles it.
+- Videos with an odd width or height can be made TV-friendly. They are scaled to the nearest even size.
+
+### Changed
+- The file picker shows older video formats directly: M4V, WMV, ASF, MPG, MPEG, VOB, MTS, M2TS, TS, DV, 3GP, 3G2, FLV, DivX and OGV, plus WMA audio.
+
 ## 0.12.0 (2026-11-30)
 
 ### Added

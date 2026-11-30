@@ -21,6 +21,7 @@ export function parseProbe(json: string, path: string, sizeBytes: number): Media
       channels: s.channels, sampleRate: s.sample_rate ? Number(s.sample_rate) : undefined,
       bits: Number(s.bits_per_raw_sample) || Number(s.bits_per_sample) || undefined,
       pixFmt: type === 'video' && typeof s.pix_fmt === 'string' ? s.pix_fmt : undefined,
+      fieldOrder: type === 'video' && typeof s.field_order === 'string' ? s.field_order : undefined,
     };
   });
   const duration = Number(data.format?.duration);

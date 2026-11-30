@@ -19,7 +19,9 @@ import { probeMedia } from './services/MediaProbeService';
 import { stopAllProcesses } from './services/ProcessManager';
 import { SettingsService } from './services/SettingsService';
 
-const MEDIA_EXTENSIONS = ['mp4', 'mkv', 'mov', 'avi', 'webm', 'mp3', 'flac', 'wav', 'aac', 'm4a', 'ogg', 'opus'];
+// Eldre videoformater er med, så de kan gjøres TV-vennlige: DVD, videokamera, gamle mobiler og Windows Media.
+const MEDIA_EXTENSIONS = ['mp4', 'm4v', 'mkv', 'mov', 'avi', 'webm', 'wmv', 'asf', 'mpg', 'mpeg', 'vob', 'mts', 'm2ts', 'ts', 'dv', '3gp', '3g2', 'flv', 'divx', 'ogv',
+  'mp3', 'flac', 'wav', 'aac', 'm4a', 'ogg', 'opus', 'wma'];
 
 registerSchemePrivileges();
 if (process.env.SNUTT_USER_DATA) app.setPath('userData', process.env.SNUTT_USER_DATA);

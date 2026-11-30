@@ -396,6 +396,14 @@ test('TV-vennlig MP4: bare det som ikke er H.264 eller AAC kodes om, og omslaget
   assert.deepEqual(b.slice(b.indexOf('-ss'), b.indexOf('-ss') + 4), ['-ss', '2.000', '-to', '5.000']);
 
   assert.equal(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p10le' }]))!.encodeVideo, true, '10 bit H.264 spilles ikke overalt');
+  // Linjeflettet video: fjernes ved omkoding, men kopiert H.264 beholder merkingen.
+  const mpeg2 = tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'mpeg2video', pix_fmt: 'yuv420p', field_order: 'tt' }]))!;
+  assert.equal(mpeg2.deinterlace, true);
+  const v = buildTvArgs('/a/x.vob', '/a/y.mp4', mpeg2);
+  assert.match(v[v.indexOf('-filter:v:0') + 1], /^bwdif=mode=send_field.*,scale=trunc\(iw\/2\)\*2:trunc\(ih\/2\)\*2$/);
+  assert.equal(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p', field_order: 'tt' }]))!.deinterlace, false);
+  assert.equal(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'vp9', pix_fmt: 'yuv420p', field_order: 'progressive' }]))!.deinterlace, false);
+  assert.ok(!buildTvArgs('/a/x.mp4', '/a/y.mp4', { videoIndex: 0, encodeVideo: false, encodeAudio: false }).includes('-filter:v:0'), 'ingen filter når videoen kopieres');
   assert.equal(tvReady(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }]))!), true);
   assert.equal(tvPlan(probe([{ index: 0, codec_type: 'audio', codec_name: 'aac' }])), undefined);
   assert.equal(outputExtension(h264, 'tv'), '.mp4');

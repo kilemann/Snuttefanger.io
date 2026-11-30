@@ -80,6 +80,8 @@ export interface MediaStream {
   bits?: number;
   /** Pikselformat for video, for eksempel yuv420p. */
   pixFmt?: string;
+  /** Linjefletting for video: progressive, tt, bb, tb eller bt. */
+  fieldOrder?: string;
 }
 
 export interface MediaInfo {
