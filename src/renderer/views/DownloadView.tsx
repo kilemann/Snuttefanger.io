@@ -70,9 +70,15 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
   const [container, setContainer] = useState<VideoContainer>(settings.container);
   const [audioFormat, setAudioFormat] = useState<AudioFormat>(settings.audioFormat);
 
-  const fetchInfo = async () => {
+  // Spilleliste: valgt etter plass i listen.
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const fetchInfo = async (playlist = false) => {
     setBusy(true); setError(null); setInfo(null);
-    try { setInfo(await api.fetchUrlInfo(url)); }
+    try {
+      const i = await api.fetchUrlInfo(url, playlist);
+      setInfo(i);
+      setPicked(new Set(i.playlist?.entries.flatMap((e, n) => e.unavailable ? [] : [n]) ?? []));
+    }
     catch (e) { setError(cleanError(e)); }
     finally { setBusy(false); }
   };
@@ -80,11 +86,22 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
   const start = async () => {
     setError(null);
     try {
-      await api.startDownload({ url, title: info?.title ?? url, mode, quality, container, audioFormat, destination: settings.downloadDir });
+      const list = info?.playlist;
+      if (list) {
+        const total = list.entries.length;
+        for (const n of [...picked].sort((a, b) => a - b)) {
+          const e = list.entries[n];
+          await api.startDownload({ url: e.url, title: e.title, mode, quality, container, audioFormat, destination: settings.downloadDir,
+            subfolder: list.title, playlistIndex: n + 1, playlistCount: total });
+        }
+      } else {
+        await api.startDownload({ url, title: info?.title ?? url, mode, quality, container, audioFormat, destination: settings.downloadDir });
+      }
       setUrl(''); setInfo(null);
       onQueued();
     } catch (e) { setError(cleanError(e)); }
   };
+  const togglePick = (n: number) => setPicked((old) => { const s = new Set(old); if (s.has(n)) s.delete(n); else s.add(n); return s; });
 
   const available = QUALITIES.filter((q) => !info || info.heights.length === 0 || info.heights.some((h) => h >= q));
   const audioNote = audioFormat === 'flac' || audioFormat === 'wav'
@@ -170,7 +187,37 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
       {mode === 'video' && container === 'mp4' && <p className="muted small" style={{ marginTop: 10 }}>{t('dl.mp4Note')}</p>}
       <SavedIn path={settings.downloadDir} onGoSettings={onGoSettings} />
       {error && <p className="error" role="alert" style={{ marginTop: 12 }}>{error}</p>}
-      {info && (
+      {info?.playlist && (
+        <div className="playlist">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <div className="title">{info.playlist.title}</div>
+              <div className="muted small">{[info.playlist.uploader, t('dl.playlistCount', { n: String(info.playlist.entries.length) })].filter(Boolean).join(', ')}</div>
+            </div>
+            <div className="row">
+              <button className="btn" onClick={() => setPicked(new Set(info.playlist!.entries.flatMap((e, n) => e.unavailable ? [] : [n])))}>{t('dl.selectAll')}</button>
+              <button className="btn" onClick={() => setPicked(new Set())}>{t('dl.selectNone')}</button>
+            </div>
+          </div>
+          <ul className="playlist-items">
+            {info.playlist.entries.map((e, n) => (
+              <li key={`${n}-${e.url}`}>
+                <label className={`row small ${e.unavailable ? 'muted' : ''}`}>
+                  <input type="checkbox" checked={picked.has(n)} disabled={e.unavailable} onChange={() => togglePick(n)} />
+                  <span className="num muted">{String(n + 1).padStart(2, '0')}</span>
+                  <span className="grow">{e.title}{e.unavailable ? ` (${t('dl.unavailable')})` : ''}</span>
+                  {e.durationSeconds != null && <span className="num muted">{formatTime(e.durationSeconds).replace(/\.\d+$/, '')}</span>}
+                </label>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">{t('dl.playlistFolder')}</p>
+          <div className="row">
+            <button className="btn primary" disabled={picked.size === 0} onClick={start}>{t('dl.startMany', { n: String(picked.size) })}</button>
+          </div>
+        </div>
+      )}
+      {info && !info.playlist && (
         <>
           <div className="info">
             {info.thumbnail ? <img src={info.thumbnail} alt="" /> : <div className="meter" style={{ height: 99 }} />}
@@ -179,6 +226,9 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
               <div className="muted">{[info.uploader, info.durationSeconds != null ? formatTime(info.durationSeconds).replace(/\.\d+$/, '') : null].filter(Boolean).join(', ')}</div>
             </div>
           </div>
+          {info.inPlaylist && (
+            <p className="muted small row">{t('dl.inPlaylist')} <button className="linkbtn" disabled={busy} onClick={() => fetchInfo(true)}>{t('dl.showPlaylist')}</button></p>
+          )}
           <div className="row">
             <button className="btn primary" onClick={start}>{t('dl.start')}</button>
           </div>

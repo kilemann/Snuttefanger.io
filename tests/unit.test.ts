@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { assetsFor, parseChecksum } from '../src/main/services/BinaryManager';
-import { assertHttpUrl, buildDownloadArgs, buildInfoArgs, extractError, parseInfoJson, parseProgressLine } from '../src/main/services/DownloaderService';
+import { assertHttpUrl, buildDownloadArgs, buildInfoArgs, extractError, hasPlaylistParam, outputTemplate, parseInfoJson, parseProgressLine } from '../src/main/services/DownloaderService';
 import { audioExtension, audioPlan, buildCoverArgs, buildCutArgs, isAudioTarget, cutOptions, outputExtension, parseOutTime, validateCut } from '../src/main/services/ExportService';
 import { JobQueue, type JobHandle } from '../src/main/services/JobQueue';
 import { parseProbe } from '../src/main/services/MediaProbeService';
@@ -13,7 +15,7 @@ import { cutOutputPath, safeFileName } from '../src/main/services/ExportService'
 import { buildJoinArgs, buildJoinGraph, concatList, hasEffects, joinPlan, outputLength, parseSilence, sanitizeEffects } from '../src/main/services/JoinService';
 import { PeakCollector } from '../src/main/services/WaveformService';
 import { snapToQuiet } from '../src/shared/waveform';
-import { buildTvArgs, tvPlan, tvReady } from '../src/main/services/TvService';
+import { alreadyTvFriendly, buildTvArgs, tvOutputPath, tvPlan, tvReady } from '../src/main/services/TvService';
 import { NO_EFFECTS } from '../src/shared/types';
 import { languageFromLocale, msg, translate, translateMessage } from '../src/shared/i18n';
 
@@ -27,26 +29,26 @@ test('bare http og https godtas', () => {
 });
 
 test('URL står alltid etter -- så den ikke kan bli et yt-dlp-valg', () => {
-  for (const a of [buildInfoArgs(req.url, tools), buildDownloadArgs(req, tools, '/t', true)]) {
+  for (const a of [buildInfoArgs(req.url, tools), buildDownloadArgs(req, tools, '/t', { embedThumbnail: true, removeSponsors: false })]) {
     assert.deepEqual(a.slice(-2), ['--', req.url]);
   }
 });
 
 test('videovalg begrenser oppløsning og filformat', () => {
-  const a = buildDownloadArgs(req, tools, '/t', false);
+  const a = buildDownloadArgs(req, tools, '/t', { embedThumbnail: false, removeSponsors: false });
   assert.equal(a[a.indexOf('-S') + 1], 'vcodec:h264,res:1080,acodec:aac', 'MP4 foretrekker H.264 og AAC foran oppløsning');
   assert.equal(a[a.indexOf('--merge-output-format') + 1], 'mp4');
   assert.ok(!a.includes('--embed-thumbnail'));
   assert.equal(a[a.indexOf('before_dl:SNUTTTITLE %(title)s') - 1], '--print', 'tittelen skrives ut før nedlasting');
-  const best = buildDownloadArgs({ ...req, quality: 'best' }, tools, '/t', false);
+  const best = buildDownloadArgs({ ...req, quality: 'best' }, tools, '/t', { embedThumbnail: false, removeSponsors: false });
   assert.equal(best[best.indexOf('-S') + 1], 'vcodec:h264,acodec:aac');
-  const mkv = buildDownloadArgs({ ...req, container: 'mkv' }, tools, '/t', false);
+  const mkv = buildDownloadArgs({ ...req, container: 'mkv' }, tools, '/t', { embedThumbnail: false, removeSponsors: false });
   assert.equal(mkv[mkv.indexOf('-S') + 1], 'res:1080', 'MKV henter beste kvalitet som før');
-  assert.ok(!buildDownloadArgs({ ...req, container: 'mkv', quality: 'best' }, tools, '/t', false).includes('-S'));
+  assert.ok(!buildDownloadArgs({ ...req, container: 'mkv', quality: 'best' }, tools, '/t', { embedThumbnail: false, removeSponsors: false }).includes('-S'));
 });
 
 test('WAV får ikke innebygd miniatyrbilde', () => {
-  const a = buildDownloadArgs({ ...req, mode: 'audio', audioFormat: 'wav' }, tools, '/t', true);
+  const a = buildDownloadArgs({ ...req, mode: 'audio', audioFormat: 'wav' }, tools, '/t', { embedThumbnail: true, removeSponsors: false });
   assert.ok(a.includes('-x') && !a.includes('--embed-thumbnail'));
 });
 
@@ -58,7 +60,7 @@ test('tolker fremdrift og feil fra yt-dlp', () => {
 });
 
 test('spilleliste avvises med forklaring og høyder sorteres', () => {
-  assert.throws(() => parseInfoJson('{"_type":"playlist"}'), /playlist/);
+  assert.throws(() => parseInfoJson('{"_type":"playlist","entries":[]}'), /playlistEmpty/);
   const i = parseInfoJson(JSON.stringify({ title: 'T', formats: [{ vcodec: 'h264', height: 720 }, { vcodec: 'none', height: 999 }, { vcodec: 'vp9', height: 1080 }, { vcodec: 'h264', height: 720 }] }));
   assert.deepEqual(i.heights, [1080, 720]);
 });
@@ -363,7 +365,7 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   assert.equal(sanitizeSettings({ checkUpdates: false, dismissedVersion: '0.7.1' }, d).checkUpdates, false);
   assert.equal(sanitizeSettings({ checkUpdates: 'nei' as never }, d).checkUpdates, true);
   // Oppgradering fra 0.8: de nye mappene arver mappene som gjaldt før.
-  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '' } as Settings;
+  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true } as Settings;
   const old = sanitizeSettings({ downloadDir: '/mine', exportDir: '/klipp' }, fresh);
   assert.deepEqual([old.quickMp3Dir, old.cutDownloadDir, old.joinDir, old.cutDownloadMode], ['/mine', '/mine', '/klipp', 'video']);
   const neu = sanitizeSettings({}, fresh);
@@ -397,4 +399,41 @@ test('TV-vennlig MP4: bare det som ikke er H.264 eller AAC kodes om, og omslaget
   assert.equal(tvReady(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }]))!), true);
   assert.equal(tvPlan(probe([{ index: 0, codec_type: 'audio', codec_name: 'aac' }])), undefined);
   assert.equal(outputExtension(h264, 'tv'), '.mp4');
+});
+
+test('spillelister: liste med valgbare videoer, undermappe og nummer foran filnavnet', () => {
+  const i = parseInfoJson(JSON.stringify({ _type: 'playlist', title: 'Min liste', channel: 'Kanal', entries: [
+    { url: 'https://www.youtube.com/watch?v=a', title: 'Sang A', duration: 200 },
+    { url: 'https://www.youtube.com/watch?v=b', title: '[Private video]', duration: null },
+    { url: 'javascript:alert(1)', title: 'Farlig' },
+    { webpage_url: 'https://example.com/c', title: '' },
+  ] }));
+  assert.equal(i.playlist!.title, 'Min liste');
+  assert.equal(i.playlist!.uploader, 'Kanal');
+  assert.deepEqual(i.playlist!.entries.map((e) => [e.title, e.unavailable]), [['Sang A', false], ['[Private video]', true], ['https://example.com/c', false]]);
+  assert.equal(parseInfoJson(JSON.stringify({ title: 'T', formats: [] }), 'https://www.youtube.com/watch?v=x&list=PL1').inPlaylist, true);
+  assert.equal(hasPlaylistParam('https://www.youtube.com/watch?v=x'), false);
+  const req: DownloadRequest = { url: 'https://example.com/v', title: 't', mode: 'audio', quality: 'best', container: 'mp4', audioFormat: 'mp3', destination: '/d' };
+  assert.equal(outputTemplate(req), '%(title).150B [%(id)s].%(ext)s');
+  assert.equal(outputTemplate({ ...req, playlistIndex: 3, playlistCount: 12 }), '03 - %(title).150B.%(ext)s');
+  assert.equal(outputTemplate({ ...req, playlistIndex: 7, playlistCount: 150 }), '007 - %(title).150B.%(ext)s');
+  const tools = { ffmpeg: '/bin/ffmpeg', deno: null };
+  assert.ok(buildInfoArgs('https://e.com/x', tools, true).includes('--yes-playlist'), 'spillelisten hentes når brukeren ber om det');
+  assert.ok(buildInfoArgs('https://e.com/x', tools).includes('--flat-playlist'));
+  const a = buildDownloadArgs(req, tools, '/t', { embedThumbnail: false, removeSponsors: true });
+  assert.equal(a[a.indexOf('--sponsorblock-remove') + 1], 'sponsor');
+  assert.equal(a[a.indexOf('--playlist-items') + 1], '1', 'hver jobb laster ned én video');
+  assert.ok(!buildDownloadArgs(req, tools, '/t', { embedThumbnail: false, removeSponsors: false }).includes('--sponsorblock-remove'));
+});
+
+test('flere filer TV-vennlige: nytt navn med (TV), og ferdige MP4-filer hoppes over', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'snutt-tv-'));
+  const input = join(dir, 'Film.webm');
+  assert.equal(tvOutputPath(input), join(dir, 'Film (TV).mp4'));
+  writeFileSync(join(dir, 'Film (TV).mp4'), '');
+  assert.equal(tvOutputPath(input), join(dir, 'Film (TV) 2.mp4'));
+  const ready = { videoIndex: 0, encodeVideo: false, audioIndex: 1, encodeAudio: false };
+  assert.equal(alreadyTvFriendly('/a/x.MP4', ready), true);
+  assert.equal(alreadyTvFriendly('/a/x.mkv', ready), false, 'MKV flyttes til MP4');
+  assert.equal(alreadyTvFriendly('/a/x.mp4', { ...ready, encodeAudio: true }), false);
 });

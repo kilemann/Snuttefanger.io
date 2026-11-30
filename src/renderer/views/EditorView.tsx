@@ -82,6 +82,15 @@ function TimeField({ label, value, onCommit, onFocus }: { label: string; value: 
 export function EditorView({ media, error, onOpen, onQueued, onSendToJoin }: { media: OpenedMedia | null; error: string | null; onOpen(p: string): void; onQueued(): void; onSendToJoin(ids: string[]): void }) {
   const [over, setOver] = useState(false);
   const pick = async () => { const p = await api.pickMedia(); if (p) onOpen(p); };
+  const [tvError, setTvError] = useState<string | null>(null);
+  const makeTv = async () => {
+    setTvError(null);
+    const paths = await api.pickMediaMany();
+    if (paths.length === 0) return;
+    try { await api.startTv(paths); onQueued(); }
+    catch (e) { setTvError(cleanError(e)); }
+  };
+  const tvButton = <button className="btn" title={t('cut.tvManyTip')} onClick={makeTv}>{t('cut.tvMany')}</button>;
   const onDrop = (e: DragEvent) => {
     e.preventDefault(); setOver(false);
     const f = e.dataTransfer.files[0];
@@ -101,6 +110,11 @@ export function EditorView({ media, error, onOpen, onQueued, onSendToJoin }: { m
           <p>{t('cut.drop')}</p>
           <button className="btn primary" onClick={pick}>{t('cut.open')}</button>
         </div>
+        <div className="section">
+          <div className="row">{tvButton}</div>
+          <p className="muted small" style={{ marginTop: 8 }}>{t('cut.tvManyTip')}</p>
+          {tvError && <p className="error small" role="alert">{tvError}</p>}
+        </div>
       </div>
     );
   }
@@ -108,9 +122,13 @@ export function EditorView({ media, error, onOpen, onQueued, onSendToJoin }: { m
     <div {...dnd}>
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
         <h1 style={{ margin: 0, overflowWrap: 'anywhere' }}>{media.fileName}</h1>
-        <button className="btn" onClick={pick}>{t('cut.openAnother')}</button>
+        <div className="row">
+          {tvButton}
+          <button className="btn" onClick={pick}>{t('cut.openAnother')}</button>
+        </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {tvError && <p className="error small" role="alert">{tvError}</p>}
       <Cutter key={media.src} media={media} onQueued={onQueued} onSendToJoin={onSendToJoin} />
     </div>
   );
@@ -133,6 +151,8 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
   const [count, setCount] = useState(1);
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(false);
+  // Løkke: spiller valgt klipp om og om igjen.
+  const [loop, setLoop] = useState(false);
   const [unplayable, setUnplayable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wave, setWave] = useState<Waveform | null>(null);
@@ -216,11 +236,30 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
   const setIn = useCallback((i: number, v: number) => update(i, (c) => ({ ...c, start: Math.min(clamp(v), c.end - 0.01) })), [clamp, update]);
   const setOut = useCallback((i: number, v: number) => update(i, (c) => ({ ...c, end: Math.max(clamp(v), c.start + 0.01) })), [clamp, update]);
   const snapT = useCallback((v: number) => (snap && wave ? snapToQuiet(wave, v) : v), [snap, wave]);
+  const loopRange = useRef<{ start: number; end: number } | null>(null);
+  loopRange.current = loop ? { start: clips[active].start, end: clips[active].end } : null;
   const toggle = useCallback(() => {
     const v = ref.current;
     if (!v || unplayable) return;
-    if (v.paused) void v.play().catch(() => setUnplayable(true)); else v.pause();
+    if (v.paused) {
+      const r = loopRange.current;
+      // Står spilleren utenfor klippet, starter løkken fra klippets start.
+      if (r && (v.currentTime < r.start || v.currentTime >= r.end - 0.05)) v.currentTime = r.start;
+      void v.play().catch(() => setUnplayable(true));
+    } else v.pause();
   }, [unplayable]);
+  // timeupdate kommer bare noen ganger i sekundet, så løkken følges for hvert skjermbilde.
+  useEffect(() => {
+    if (!loop || !playing) return;
+    let frame = 0;
+    const check = () => {
+      const v = ref.current; const r = loopRange.current;
+      if (v && r && (v.currentTime >= r.end || v.currentTime < r.start - 0.5)) v.currentTime = r.start;
+      frame = requestAnimationFrame(check);
+    };
+    frame = requestAnimationFrame(check);
+    return () => cancelAnimationFrame(frame);
+  }, [loop, playing]);
 
   const changeCount = (next: number) => {
     record();
@@ -308,6 +347,7 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
         if (e.target instanceof HTMLButtonElement) return; // Mellomrom trykker på knappen som har fokus.
         e.preventDefault(); toggle();
       }
+      else if (e.key === 'l' || e.key === 'L') setLoop((l) => !l);
       else if (e.key === 'i' || e.key === 'I') { record(); setIn(active, snapT(now)); }
       else if (e.key === 'o' || e.key === 'O') { record(); setOut(active, snapT(now)); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(now - (e.shiftKey ? 10 : 1)); }
@@ -393,6 +433,10 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
       )}
       <div className="controls">
         <button className="btn" onClick={toggle} disabled={unplayable}>{playing ? t('cut.pause') : t('cut.play')}</button>
+        <label className="row small" title={t('cut.loopTip')}>
+          <input type="checkbox" checked={loop} disabled={unplayable} onChange={(e) => setLoop(e.target.checked)} />
+          {t('cut.loop')}
+        </label>
         <div className="num" aria-label={t('cut.time')}>{t('cut.of', { t: formatTime(time), d: formatTime(duration) })}</div>
         <div className="grow" />
         <label className="row small">{t('cut.clips')}
@@ -447,7 +491,7 @@ function Cutter({ media, onQueued, onSendToJoin }: { media: OpenedMedia; onQueue
       {hasVideo && <p className="muted small">{t('cut.noteTv')}</p>}
       {formatColumn && <p className="muted small">{t('cut.noteFormat')}</p>}
       <p className="muted small">
-        {t('cut.scClip')} <kbd>I</kbd> {t('cut.scStart')}, <kbd>O</kbd> {t('cut.scEnd')}. {t('cut.scPlayback')} <kbd>{t('cut.scSpace')}</kbd> {t('cut.scPlay')}, <kbd>←</kbd> <kbd>→</kbd> {t('cut.scSecond')} <kbd>Shift</kbd> {t('cut.scTen')}. {wave ? t('cut.zoomHint') : ''}
+        {t('cut.scClip')} <kbd>I</kbd> {t('cut.scStart')}, <kbd>O</kbd> {t('cut.scEnd')}. {t('cut.scPlayback')} <kbd>{t('cut.scSpace')}</kbd> {t('cut.scPlay')}, <kbd>←</kbd> <kbd>→</kbd> {t('cut.scSecond')} <kbd>Shift</kbd> {t('cut.scTen')}, <kbd>L</kbd> {t('cut.scLoop')}. {wave ? t('cut.zoomHint') : ''}
       </p>
       <div className="section">
         <h2>{t('cut.aboutFile')}</h2>

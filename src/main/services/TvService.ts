@@ -1,6 +1,14 @@
 // TV-vennlig MP4: H.264-video (8 bit 4:2:0) og AAC-lyd. Det spilles av nesten alle TV-er, telefoner og nettlesere.
 // Samsungs spesifikasjon for 2021-TV-er viser for eksempel ikke VP9 i MP4, og det er det YouTube oftest gir.
-import type { MediaInfo } from '../../shared/types';
+import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { basename, dirname, extname, join } from 'node:path';
+import { msg } from '../../shared/i18n';
+import type { Job, JobProgress, MediaInfo } from '../../shared/types';
+import { parseOutTime } from './ExportService';
+import type { JobHandle, JobRunner } from './JobQueue';
+import { probeMedia } from './MediaProbeService';
+import { runProcess } from './ProcessManager';
 
 export interface TvPlan {
   /** Strømmen som blir video i resultatet (aldri omslagsbildet). */
@@ -56,4 +64,51 @@ export function buildTvArgs(input: string, output: string, plan: TvPlan, range?:
     '-map_metadata', '0', '-movflags', '+faststart', '-avoid_negative_ts', 'make_zero',
     output,
   ];
+}
+
+/** «Film.webm» blir «Film (TV).mp4» i samme mappe. Finnes den, blir det «Film (TV) 2.mp4». */
+export function tvOutputPath(input: string): string {
+  const dir = dirname(input);
+  const base = `${basename(input, extname(input))} (TV)`;
+  let candidate = join(dir, `${base}.mp4`);
+  for (let n = 2; existsSync(candidate); n++) candidate = join(dir, `${base} ${n}.mp4`);
+  return candidate;
+}
+
+/** MP4 og M4V med H.264 og AAC er TV-vennlige fra før og hoppes over. */
+export function alreadyTvFriendly(path: string, plan: TvPlan): boolean {
+  return tvReady(plan) && ['.mp4', '.m4v'].includes(extname(path).toLowerCase());
+}
+
+export interface TvDeps { ffmpeg(): string; ffprobe(): string }
+export interface TvRequest { input: string }
+
+export class TvRunner implements JobRunner<TvRequest> {
+  constructor(private readonly deps: TvDeps) {}
+
+  start(req: TvRequest, _job: Readonly<Job>, onProgress: (p: JobProgress) => void): JobHandle {
+    let stopRequested = false;
+    let stopCurrent = () => {};
+    const done = (async () => {
+      const source = await probeMedia(this.deps.ffprobe(), req.input);
+      const plan = tvPlan(source);
+      if (!plan) throw new Error(msg('err.noVideo'));
+      if (alreadyTvFriendly(req.input, plan)) return { outputPath: req.input, note: msg('note.tvAlready') };
+      if (stopRequested) throw new Error(msg('err.stopped'));
+      const output = tvOutputPath(req.input);
+      const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, output, plan), {
+        onStdoutLine: (line) => {
+          const t = parseOutTime(line);
+          if (t !== null && source.durationSeconds > 0) onProgress({ percent: Math.min(100, (t / source.durationSeconds) * 100), speedBps: null, etaSeconds: null, totalBytes: null });
+        },
+      });
+      stopCurrent = proc.stop;
+      if (stopRequested) proc.stop();
+      const r = await proc.result;
+      if (r.stopped) { await rm(output, { force: true }); throw new Error(msg('err.stopped')); }
+      if (r.code !== 0) { await rm(output, { force: true }); throw new Error(msg('err.tv', { detail: r.stderr.trim().split(/\r?\n/).at(-1) ?? '?' })); }
+      return { outputPath: output, note: plan.encodeVideo || plan.encodeAudio ? msg('note.tvEncoded') : msg('note.tvRemuxed') };
+    })();
+    return { done, stop: () => { stopRequested = true; stopCurrent(); } };
+  }
 }

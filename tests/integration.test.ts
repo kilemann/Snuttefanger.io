@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { BinaryManager } from '../src/main/services/BinaryManager';
 import { DownloadRunner, fetchUrlInfo, type DownloaderDeps } from '../src/main/services/DownloaderService';
 import { CutRunner } from '../src/main/services/ExportService';
+import { TvRunner } from '../src/main/services/TvService';
 import { JobQueue } from '../src/main/services/JobQueue';
 import { JoinRunner } from '../src/main/services/JoinService';
 import { ProjectStore } from '../src/main/services/ProjectStore';
@@ -259,7 +260,7 @@ function deps(tempRoot: string): DownloaderDeps {
   return {
     ytDlp: () => bin.require('ytDlp'),
     tools: () => ({ ffmpeg: bin.require('ffmpeg'), ffprobe: bin.require('ffprobe'), deno: bin.locate('deno').path }),
-    tempRoot, embedThumbnail: () => false,
+    tempRoot, embedThumbnail: () => false, removeSponsors: () => true,
   };
 }
 
@@ -382,4 +383,26 @@ test('klipp som TV-vennlig MP4: omkoding gir nøyaktig lengde fra 0, kopi lander
   const outB = await probeMedia(bin.require('ffprobe'), b.outputPath!);
   assert.deepEqual(outB.streams.map((s) => s.codec), ['h264', 'aac']);
   assert.ok(b.note, 'kopiert H.264 starter på keyframen ved 5 s');
+});
+
+test('flere filer TV-vennlige: VP9 kodes om ved siden av, H.264 og AAC i MP4 hoppes over', async () => {
+  const queue = new JobQueue(() => {});
+  queue.register('tv', new TvRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe') }));
+  const dir = join(work, 'tv mange');
+  mkdirSync(dir, { recursive: true });
+  const webm = join(dir, 'Snutt æøå.webm');
+  await ffmpeg('-i', vp9File, '-c', 'copy', webm);
+  const a = queue.enqueue('tv', 'a', { input: webm });
+  const b = queue.enqueue('tv', 'b', { input: bigFile });
+  const done = await waitFor(queue, () => queue.list().every((j) => ['done', 'failed'].includes(j.status)));
+  void done;
+  const [ja, jb] = [a, b].map((id) => queue.list().find((j) => j.id === id)!);
+  assert.equal(ja.status, 'done', ja.error ?? '');
+  assert.equal(ja.outputPath, join(dir, 'Snutt æøå (TV).mp4'));
+  const out = await probeMedia(bin.require('ffprobe'), ja.outputPath!);
+  assert.deepEqual(out.streams.map((s) => s.codec), ['h264', 'aac']);
+  assert.ok(Math.abs(out.durationSeconds - 6) < 0.3);
+  assert.equal(jb.status, 'done', jb.error ?? '');
+  assert.equal(jb.outputPath, bigFile, 'ingen ny fil for en fil som allerede er TV-vennlig');
+  assert.match(jb.note ?? '', /tvAlready/);
 });

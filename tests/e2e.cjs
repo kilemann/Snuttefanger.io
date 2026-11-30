@@ -15,6 +15,14 @@ const assert = require('node:assert/strict');
   // Samme server svarer på oppdateringssjekken med en nyere versjon, og leverer ellers testvideoen.
   const server = createServer((q, r) => {
     if (q.url === '/latest') { r.writeHead(200, { 'Content-Type': 'application/json' }); r.end('{"tag_name":"v9.9.9"}'); return; }
+    // En RSS-strøm er en spilleliste for yt-dlp.
+    if (q.url === '/liste.xml') {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const items = ['Sang A', 'Sang B', 'Sang C'].map((t, i) => `<item><title>${t}</title><link>${base}/v${i + 1}.mp4</link><enclosure url="${base}/v${i + 1}.mp4" type="video/mp4"/></item>`).join('');
+      r.writeHead(200, { 'Content-Type': 'application/rss+xml' });
+      r.end(`<?xml version="1.0"?><rss version="2.0"><channel><title>Min liste</title><link>${base}/</link>${items}</channel></rss>`);
+      return;
+    }
     r.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': statSync(file).size }); createReadStream(file).pipe(r);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -56,6 +64,18 @@ const assert = require('node:assert/strict');
   await page.locator('button.primary', { hasText: /^Download$/ }).click();
   await page.locator('.job[data-status=done]').waitFor({ timeout: 90000 });
   await page.screenshot({ path: join(shots, '2-ko.png') });
+
+  // Spilleliste: velg 1 og 3, og filene havner i en undermappe med nummer foran
+  await page.getByRole('button', { name: 'Download', exact: true }).first().click();
+  await page.getByLabel('Web address').fill(url.replace('snutt.mp4', 'liste.xml'));
+  await page.getByRole('button', { name: 'Get info' }).click();
+  await page.getByText('3 videos').waitFor({ timeout: 60000 });
+  await page.locator('.playlist-items li', { hasText: 'Sang B' }).getByRole('checkbox').uncheck();
+  await page.screenshot({ path: join(shots, '17-spilleliste.png') });
+  await page.getByRole('button', { name: 'Download 2 selected' }).click();
+  const listDir = join(root, 'ned', 'Min liste');
+  for (let i = 0; i < 600; i++) { try { if (readdirSync(listDir).filter((f) => f.endsWith('.mp4')).length === 2) break; } catch {} await page.waitForTimeout(100); }
+  assert.deepEqual(readdirSync(listDir).filter((f) => f.endsWith('.mp4')).map((f) => f.slice(0, 5)).sort(), ['01 - ', '03 - '], 'nummer fra listen foran filnavnet');
 
   // Åpne nedlastet fil i klipperen og kontroller avspilling med seek
   await page.getByRole('button', { name: 'Open in cutter' }).click();
@@ -100,6 +120,15 @@ const assert = require('node:assert/strict');
   await page.locator('h1').first().click();
   await page.keyboard.press('Control+z');
   await start1Is('00:00:02.000');
+  // Løkke: klipp 1 (2–5 s) spilles om igjen, så tiden holder seg i klippet.
+  await page.getByLabel('Loop').check();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForTimeout(4500);
+  const tLoop = await page.evaluate(() => document.querySelector('video').currentTime);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByLabel('Loop').uncheck();
+  console.log('løkke', tLoop);
+  assert.ok(tLoop >= 1.9 && tLoop < 5.3, `løkken holder seg i klippet: ${tLoop}`);
   await setClip(2, '00:00:06', '00:00:09.5');
   await setClip(3, '00:00:12', '00:00:18');
   // Klipp 2 og 3 som bare lyd
@@ -122,7 +151,7 @@ const assert = require('node:assert/strict');
   await page.locator('dialog').waitFor({ state: 'detached' });
 
   await page.getByRole('button', { name: 'Export 3 clips' }).click();
-  await page.waitForFunction(() => document.querySelectorAll('.job[data-status=done]').length === 4, null, { timeout: 40000 });
+  await page.waitForFunction(() => document.querySelectorAll('.job[data-status=done]').length === 6, null, { timeout: 40000 });
   await page.screenshot({ path: join(shots, '4-klipp-ferdig.png') });
   const files = readdirSync(join(root, 'ned'));
   const audio = files.filter((f) => f.includes('(audio clip '));
@@ -162,7 +191,7 @@ const assert = require('node:assert/strict');
   await page.getByRole('button', { name: 'Join', exact: true }).click();
   await page.locator('.folder-info code', { hasText: joinDir }).waitFor();
   await page.getByRole('button', { name: 'Join 2 files' }).click();
-  await page.waitForFunction(() => document.querySelectorAll('.job[data-status=done]').length === 5, null, { timeout: 40000 });
+  await page.waitForFunction(() => document.querySelectorAll('.job[data-status=done]').length === 7, null, { timeout: 40000 });
   const joined = readdirSync(joinDir).filter((f) => f.includes('(joined)'));
   assert.equal(readdirSync(join(root, 'ned')).filter((f) => f.includes('(joined)')).length, 0, 'skjøtet fil havner i Skjøt-mappen');
   assert.equal(joined.length, 1, readdirSync(join(root, 'ned')).join());

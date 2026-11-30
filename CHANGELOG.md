@@ -2,6 +2,17 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.12.0 (2026-11-30)
+
+### Added
+- Playlists in Custom download. Pick the videos in a list. They are saved in a subfolder named after the playlist, with the number from the list first in the file name. A video link that is also part of a playlist gets a Show the playlist link. Quick MP3 and Download to Cut still take one video.
+- Make files TV-friendly in Cut: choose one or more videos, and new files with (TV) in the name are saved next to them. MP4 files that are already H.264 and AAC are skipped.
+- SponsorBlock: sponsor segments are cut out of YouTube videos during download. It can be turned off under Settings.
+- Loop in Cut plays the selected clip over and over. The L key turns it on and off.
+
+### Changed
+- Each download job gets one video, even when the link is a playlist.
+
 ## 0.11.0 (2026-11-28)
 
 ### Changed

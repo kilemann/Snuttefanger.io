@@ -21,7 +21,7 @@ const api: SnuttApi = {
   pickMedia: call('media:pick'), openMedia: call('media:open'),
   pickMediaMany: call('media:pick-many'), probeMedia: call('media:probe'), startJoin: call('join:start'),
   pathForFile: (file) => webUtils.getPathForFile(file),
-  startCuts: call('cut:start'),
+  startCuts: call('cut:start'), startTv: call('tv:start'),
   getJobs: call('jobs:get'), pauseJob: call('job:pause'), resumeJob: call('job:resume'),
   cancelJob: call('job:cancel'), retryJob: call('job:retry'), removeJob: call('job:remove'),
   showInFolder: call('shell:show'),

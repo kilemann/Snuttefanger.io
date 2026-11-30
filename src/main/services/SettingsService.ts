@@ -30,6 +30,7 @@ export function sanitizeSettings(raw: Partial<Settings>, defaults: Settings): Se
     cutDownloadDir: str(raw.cutDownloadDir, '') || (typeof raw.downloadDir === 'string' && raw.downloadDir ? raw.downloadDir : defaults.cutDownloadDir),
     cutDownloadMode: raw.cutDownloadMode === 'video' || raw.cutDownloadMode === 'audio' ? raw.cutDownloadMode : defaults.cutDownloadMode,
     joinDir: typeof raw.joinDir === 'string' ? raw.joinDir : str(raw.exportDir, defaults.joinDir),
+    removeSponsors: typeof raw.removeSponsors === 'boolean' ? raw.removeSponsors : defaults.removeSponsors,
   };
 }
 

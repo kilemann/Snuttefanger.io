@@ -1,6 +1,6 @@
 import type { Language } from './i18n';
 
-export type JobKind = 'download' | 'export' | 'join';
+export type JobKind = 'download' | 'export' | 'join' | 'tv';
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'canceled';
 
 export interface JobProgress {
@@ -34,6 +34,25 @@ export interface DownloadRequest {
   container: VideoContainer;
   audioFormat: AudioFormat;
   destination: string;
+  /** Spilleliste: undermappe med listens navn. */
+  subfolder?: string;
+  /** Spilleliste: plass i listen. Filen får nummeret foran, for eksempel «01 - ». */
+  playlistIndex?: number;
+  playlistCount?: number;
+}
+
+export interface PlaylistEntry {
+  url: string;
+  title: string;
+  durationSeconds: number | null;
+  /** Private og slettede videoer kan ikke lastes ned, og er ikke valgt fra start. */
+  unavailable: boolean;
+}
+
+export interface PlaylistInfo {
+  title: string;
+  uploader: string | null;
+  entries: PlaylistEntry[];
 }
 
 export interface UrlInfo {
@@ -42,6 +61,10 @@ export interface UrlInfo {
   durationSeconds: number | null;
   thumbnail: string | null;
   heights: number[];
+  /** Lenken peker på en video som også hører til en spilleliste. */
+  inPlaylist?: boolean;
+  /** Lenken er en spilleliste. */
+  playlist?: PlaylistInfo;
 }
 
 export interface MediaStream {
@@ -153,6 +176,8 @@ export interface Settings {
   cutDownloadDir: string;
   /** Last ned til Klipp: lyd som MP3, eller video i valgt filformat. */
   cutDownloadMode: 'audio' | 'video';
+  /** Fjern sponsorbiter fra YouTube-videoer med SponsorBlock. */
+  removeSponsors: boolean;
   /** Mappe for skjøtede filer. Tom betyr samme mappe som første fil. */
   joinDir: string;
 }
@@ -194,7 +219,8 @@ export interface SnuttApi {
   onPreview(listener: (percent: number) => void): () => void;
   checkUpdate(): Promise<UpdateInfo | null>;
   openDownloadPage(): Promise<void>;
-  fetchUrlInfo(url: string): Promise<UrlInfo>;
+  /** Med playlist hentes hele spillelisten også når lenken peker på én video i den. */
+  fetchUrlInfo(url: string, playlist?: boolean): Promise<UrlInfo>;
   /** Gir id-en til jobben i køen. */
   startDownload(request: DownloadRequest): Promise<string>;
   pickMedia(): Promise<string | null>;
@@ -205,6 +231,8 @@ export interface SnuttApi {
   pathForFile(file: File): string;
   /** Gir id-ene til jobbene, i samme rekkefølge som klippene. */
   startCuts(batch: CutBatch): Promise<string[]>;
+  /** Gjør filene TV-vennlige. Nye filer lagres ved siden av, med «(TV)» i navnet. */
+  startTv(paths: string[]): Promise<string[]>;
   getJobs(): Promise<Job[]>;
   pauseJob(id: string): Promise<void>;
   resumeJob(id: string): Promise<void>;

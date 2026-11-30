@@ -1,7 +1,7 @@
 import { msg } from '../../shared/i18n';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { DownloadRequest, Job, JobProgress, UrlInfo } from '../../shared/types';
+import type { DownloadRequest, Job, JobProgress, PlaylistEntry, UrlInfo } from '../../shared/types';
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
@@ -26,19 +26,35 @@ function commonArgs(tools: ToolPaths): string[] {
   return args;
 }
 
-export function buildInfoArgs(url: string, tools: ToolPaths): string[] {
-  return [...commonArgs(tools), '--no-warnings', '-J', '--', url];
+/** Med playlist hentes spillelisten når lenken peker på en video i den. --flat-playlist gjør at bare listen hentes, ikke hver video. */
+export function buildInfoArgs(url: string, tools: ToolPaths, playlist = false): string[] {
+  return [...commonArgs(tools), ...(playlist ? ['--yes-playlist'] : []), '--flat-playlist', '--no-warnings', '-J', '--', url];
 }
 
-export function buildDownloadArgs(req: DownloadRequest, tools: ToolPaths, tempDir: string, embedThumbnail: boolean): string[] {
+/** Filnavn: «01 - Tittel» for spillelister, ellers «Tittel [id]». */
+export function outputTemplate(req: DownloadRequest): string {
+  const n = req.playlistIndex;
+  if (n === undefined) return '%(title).150B [%(id)s].%(ext)s';
+  const width = Math.max(2, String(req.playlistCount ?? n).length);
+  return `${String(n).padStart(width, '0')} - %(title).150B.%(ext)s`;
+}
+
+export interface DownloadOptions { embedThumbnail: boolean; removeSponsors: boolean }
+
+export function buildDownloadArgs(req: DownloadRequest, tools: ToolPaths, tempDir: string, options: DownloadOptions): string[] {
+  const { embedThumbnail } = options;
   const args = [
     ...commonArgs(tools), '--newline', '--progress', '--no-mtime',
     '--progress-template', `download:${PROGRESS} %(progress)j`,
     '--print', `before_dl:${TITLE} %(title)s`,
     '--print', `after_move:${FILE} %(filepath)s`,
     '-P', `home:${req.destination}`, '-P', `temp:${tempDir}`,
-    '-o', '%(title).150B [%(id)s].%(ext)s', '--embed-metadata',
+    '-o', outputTemplate(req), '--embed-metadata',
+    // Hver jobb er én video. Er lenken en ren spilleliste, tas bare første video, ikke hele listen.
+    '--playlist-items', '1',
   ];
+  // SponsorBlock gjelder bare YouTube. Delen klippes bort uten omkoding, så kuttet havner på en keyframe.
+  if (options.removeSponsors) args.push('--sponsorblock-remove', 'sponsor');
   if (req.mode === 'audio') {
     args.push('-f', 'ba/b', '-x', '--audio-format', req.audioFormat, '--audio-quality', '0');
     if (embedThumbnail && !['wav', 'aac'].includes(req.audioFormat)) args.push('--embed-thumbnail');
@@ -69,9 +85,29 @@ export function parseProgressLine(line: string): JobProgress | null {
   } catch { return null; }
 }
 
-export function parseInfoJson(json: string): UrlInfo {
+const UNAVAILABLE = /^\[(private|deleted|unavailable) video\]$/i;
+
+function parseEntries(entries: unknown): PlaylistEntry[] {
+  if (!Array.isArray(entries)) return [];
+  return entries.flatMap((e: any) => {
+    let url = typeof e?.url === 'string' ? e.url : typeof e?.webpage_url === 'string' ? e.webpage_url : null;
+    // Eldre yt-dlp ga bare video-id-en for YouTube.
+    if (url && !/^https?:\/\//i.test(url) && e.ie_key === 'Youtube' && /^[\w-]{11}$/.test(url)) url = `https://www.youtube.com/watch?v=${url}`;
+    if (!url || !/^https?:\/\//i.test(url)) return [];
+    const title = typeof e.title === 'string' && e.title ? e.title : url;
+    return [{ url, title, durationSeconds: typeof e.duration === 'number' ? e.duration : null, unavailable: UNAVAILABLE.test(title) }];
+  });
+}
+
+export function parseInfoJson(json: string, url = ''): UrlInfo {
   const d = JSON.parse(json);
-  if (d._type === 'playlist') throw new Error(msg('err.playlist'));
+  if (d._type === 'playlist') {
+    const entries = parseEntries(d.entries);
+    if (entries.length === 0) throw new Error(msg('err.playlistEmpty'));
+    const title = d.title ?? '?';
+    const uploader = d.uploader ?? d.channel ?? null;
+    return { title, uploader, durationSeconds: null, thumbnail: null, heights: [], playlist: { title, uploader, entries } };
+  }
   const heights = [...new Set<number>((d.formats ?? [])
     .filter((f: any) => f.vcodec && f.vcodec !== 'none' && typeof f.height === 'number')
     .map((f: any) => f.height as number))].sort((a, b) => b - a);
@@ -80,7 +116,13 @@ export function parseInfoJson(json: string): UrlInfo {
     durationSeconds: typeof d.duration === 'number' ? d.duration : null,
     thumbnail: typeof d.thumbnail === 'string' && d.thumbnail.startsWith('https://') ? d.thumbnail : null,
     heights,
+    inPlaylist: hasPlaylistParam(url),
   };
+}
+
+/** YouTube-lenker med list= peker både på en video og en spilleliste. */
+export function hasPlaylistParam(url: string): boolean {
+  try { return new URL(url).searchParams.has('list'); } catch { return false; }
 }
 
 /** Plukker yt-dlps egen feilmelding ut av stderr. */
@@ -95,14 +137,15 @@ export interface DownloaderDeps {
   tools(): ToolPaths;
   tempRoot: string;
   embedThumbnail(): boolean;
+  removeSponsors?(): boolean;
 }
 
-export async function fetchUrlInfo(deps: DownloaderDeps, url: string): Promise<UrlInfo> {
+export async function fetchUrlInfo(deps: DownloaderDeps, url: string, playlist = false): Promise<UrlInfo> {
   const safe = assertHttpUrl(url);
-  const r = await runProcess(deps.ytDlp(), buildInfoArgs(safe, deps.tools()), { keepOutput: true, timeoutMs: 90_000 }).result;
+  const r = await runProcess(deps.ytDlp(), buildInfoArgs(safe, deps.tools(), playlist), { keepOutput: true, timeoutMs: 120_000 }).result;
   if (r.stopped) throw new Error(msg('err.timeout'));
   if (r.code !== 0) throw new Error(extractError(r.stderr));
-  return parseInfoJson(r.stdout);
+  return parseInfoJson(r.stdout, safe);
 }
 
 export class DownloadRunner implements JobRunner<DownloadRequest> {
@@ -112,7 +155,7 @@ export class DownloadRunner implements JobRunner<DownloadRequest> {
 
   start(req: DownloadRequest, job: Readonly<Job>, onProgress: (p: JobProgress) => void, onTitle?: (title: string) => void): JobHandle {
     const tempDir = this.tempDir(job);
-    const args = buildDownloadArgs(req, this.deps.tools(), tempDir, this.deps.embedThumbnail());
+    const args = buildDownloadArgs(req, this.deps.tools(), tempDir, { embedThumbnail: this.deps.embedThumbnail(), removeSponsors: this.deps.removeSponsors?.() ?? false });
     let outputPath: string | undefined;
     const proc = runProcess(this.deps.ytDlp(), args, {
       onStdoutLine: (line) => {

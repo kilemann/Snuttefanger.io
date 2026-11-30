@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { mkdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { ClipProject, CutBatch, CutRequest, DownloadRequest, JoinRequest, PreviewResult, InstallState, Job, Settings, ToolName } from '../shared/types';
 import { CUT_MODES } from '../shared/types';
 import { languageFromLocale, msg, translate } from '../shared/i18n';
@@ -10,6 +10,7 @@ import { BinaryManager } from './services/BinaryManager';
 import { DownloadRunner, assertHttpUrl, fetchUrlInfo, type DownloaderDeps } from './services/DownloaderService';
 import { CutRunner, MAX_CLIPS, isAudioTarget, outputExtension, safeFileName, validateCut } from './services/ExportService';
 import { JobQueue } from './services/JobQueue';
+import { TvRunner } from './services/TvService';
 import { JoinRunner, MAX_JOIN, joinPlan, renderJoin, sanitizeEffects, type JoinDeps, type RenderControl } from './services/JoinService';
 import { ProjectStore } from './services/ProjectStore';
 import { getWaveform } from './services/WaveformService';
@@ -48,7 +49,7 @@ app.whenReady().then(() => {
     downloadDir: join(app.getPath('videos'), 'Snuttefanger'), exportDir: '', quality: 'best', container: 'mp4', audioFormat: 'mp3',
     maxDownloads: 3, embedThumbnail: true, ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '',
     language: languageFromLocale(app.getLocale()), checkUpdates: true, dismissedVersion: '',
-    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '',
+    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true,
   });
   const binaries = new BinaryManager(join(data, 'bin'), () => settings.get(), (s: InstallState) => send('install', s));
   const queue = new JobQueue((jobs: Job[]) => send('jobs', jobs));
@@ -59,6 +60,7 @@ app.whenReady().then(() => {
     tools: () => ({ ffmpeg: binaries.require('ffmpeg'), ffprobe: binaries.require('ffprobe'), deno: binaries.locate('deno').path }),
     tempRoot,
     embedThumbnail: () => settings.get().embedThumbnail,
+    removeSponsors: () => settings.get().removeSponsors,
   };
   queue.register('download', new DownloadRunner(deps));
   const joinDeps: JoinDeps = {
@@ -66,6 +68,7 @@ app.whenReady().then(() => {
   };
   queue.register('join', new JoinRunner(joinDeps));
   const projects = new ProjectStore(data);
+  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe') }));
   queue.register('export', new CutRunner({
     ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), exportDir: () => settings.get().exportDir, language: () => settings.get().language,
   }));
@@ -89,9 +92,17 @@ app.whenReady().then(() => {
   ipcMain.handle('tools:get', () => binaries.status());
   ipcMain.handle('tools:install', async () => { await binaries.install(); return binaries.status(); });
   ipcMain.handle('tools:update-ytdlp', async () => { await binaries.install(['ytDlp' as ToolName]); return binaries.status(); });
-  ipcMain.handle('url:info', (_e, url: string) => fetchUrlInfo(deps, url));
+  ipcMain.handle('url:info', (_e, url: string, playlist?: boolean) => fetchUrlInfo(deps, url, playlist === true));
   ipcMain.handle('download:start', (_e, req: DownloadRequest) => {
     const safe = { ...req, url: assertHttpUrl(req.url) };
+    // Spilleliste: undermappe med listens navn og nummer foran filnavnet.
+    const sub = typeof req.subfolder === 'string' ? safeFileName(req.subfolder) : '';
+    safe.subfolder = undefined;
+    if (sub) safe.destination = join(req.destination, sub);
+    const index = Number(req.playlistIndex), total = Number(req.playlistCount);
+    const okIndex = Number.isInteger(index) && index >= 1 && index <= 99999;
+    safe.playlistIndex = okIndex ? index : undefined;
+    safe.playlistCount = okIndex && Number.isInteger(total) && total >= index && total <= 99999 ? total : undefined;
     binaries.require('ytDlp'); binaries.require('ffmpeg');
     return queue.enqueue('download', req.title || safe.url, safe);
   });
@@ -108,6 +119,11 @@ app.whenReady().then(() => {
       filters: [{ name: translate(settings.get().language, 'dlg.media'), extensions: MEDIA_EXTENSIONS }, { name: translate(settings.get().language, 'dlg.all'), extensions: ['*'] }],
     });
     return r.canceled ? [] : r.filePaths;
+  });
+  ipcMain.handle('tv:start', (_e, paths: string[]) => {
+    if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string' || !p)) throw new Error(msg('err.mode'));
+    binaries.require('ffmpeg'); binaries.require('ffprobe');
+    return paths.map((p) => queue.enqueue('tv', msg('job.tv', { title: basename(p) }), { input: p }));
   });
   ipcMain.handle('media:probe', (_e, path: string) => probeMedia(binaries.require('ffprobe'), path));
   ipcMain.handle('join:start', async (_e, req: JoinRequest) => {

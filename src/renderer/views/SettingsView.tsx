@@ -124,6 +124,11 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
           <input type="checkbox" checked={settings.embedThumbnail} onChange={(e) => save({ embedThumbnail: e.target.checked })} />
           {t('set.thumbnail')}
         </label>
+        <label className="row small" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={settings.removeSponsors} onChange={(e) => save({ removeSponsors: e.target.checked })} />
+          {t('set.sponsors')}
+        </label>
+        <p className="muted small" style={{ marginTop: 4 }}>{t('set.sponsorsNote')}</p>
       </div>
     </div>
   );
