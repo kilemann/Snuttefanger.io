@@ -4,6 +4,7 @@ import type { TextKey } from '../shared/i18n';
 import type { Job, OpenedMedia, Settings, SnuttApi, UpdateInfo } from '../shared/types';
 import { ytDlpAgeDays } from '../shared/versions';
 import { setLanguage, t, tm } from './i18n';
+import { ConvertView } from './views/ConvertView';
 import { DownloadView } from './views/DownloadView';
 import { EditorView } from './views/EditorView';
 import { InfoDialog } from './views/InfoDialog';
@@ -17,9 +18,9 @@ const api = window.snutt;
 /** yt-dlp eldre enn dette gir en påminnelse. YouTube endrer seg ofte. */
 const YTDLP_MAX_AGE = 30;
 
-export type View = 'download' | 'editor' | 'join' | 'queue' | 'settings';
+export type View = 'download' | 'editor' | 'join' | 'convert' | 'queue' | 'settings';
 const NAV: { id: View; label: TextKey }[] = [
-  { id: 'download', label: 'nav.download' }, { id: 'editor', label: 'nav.cut' }, { id: 'join', label: 'nav.join' },
+  { id: 'download', label: 'nav.download' }, { id: 'editor', label: 'nav.cut' }, { id: 'join', label: 'nav.join' }, { id: 'convert', label: 'nav.convert' },
   { id: 'queue', label: 'nav.queue' }, { id: 'settings', label: 'nav.settings' },
 ];
 
@@ -151,6 +152,7 @@ function App() {
         {view === 'editor' && <EditorView media={media} error={mediaError} onOpen={openMedia} onQueued={() => setView('queue')} onSendToJoin={sendToJoin} />}
         {view === 'join' && <JoinView state={joinState} setState={setJoinState} onQueued={() => setView('queue')} pending={pendingJoin.length} failed={joinFailed}
           joinDir={settings.joinDir} onGoSettings={() => setView('settings')} />}
+        {view === 'convert' && <ConvertView settings={settings} onQueued={() => setView('queue')} onGoSettings={() => setView('settings')} />}
         {view === 'queue' && <QueueView jobs={jobs} onOpen={openMedia} onAddToJoin={addToJoin} joinPaths={joinItems.map((it) => it.path)} />}
         {view === 'settings' && <SettingsView settings={settings} onChange={setSettings} onToolsChanged={refreshTools} />}
       </main>

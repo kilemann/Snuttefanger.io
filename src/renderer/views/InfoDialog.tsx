@@ -25,7 +25,6 @@ const CONTENT: Record<Language, Content> = {
         'Choose the number of clips, from 1 to 10. Each clip becomes its own file.',
         'Choose Video and audio or Audio only for each clip. Audio only uses the first audio track and is saved as MP3 unless you choose another format.',
         'TV-friendly MP4 saves a video clip as H.264 and AAC, which plays on almost all TVs. What is not already in that format is re-encoded, which takes longer.',
-        'Make files TV-friendly converts one or more videos at once. New files are saved next to them with (TV) in the name. Old formats such as WMV, MPG, VOB, MTS and 3GP work too, and interlaced video is deinterlaced.',
         'Loop plays the selected clip over and over, so it is easier to adjust start and end.',
         'For audio clips, choose the audio format. Original keeps the audio unchanged. MP3, M4A and Opus play almost everywhere, but cost a little quality.',
         'Select the clip you are working on, and set start and end with the buttons, the keys or the strip.',
@@ -35,8 +34,9 @@ const CONTENT: Record<Language, Content> = {
         'Export and add to Join exports the clips and puts them in Join in order.',
         'The original file is never changed. Clips are saved next to it, or in the folder chosen under Settings.',
       ]],
-      ['English subtitles', [
-        'Select Make English subtitles under Cut, and choose one or more videos or audio files. The speech is turned into text on this PC.',
+      ['Convert', [
+        'Make files TV-friendly converts one or more videos at once. New files are saved next to them with (TV) in the name. Old formats such as WMV, MPG, VOB, MTS and 3GP work too, and interlaced video is deinterlaced.',
+        'Under Convert, select Choose files under Make English subtitles, or drop files on the card, and choose one or more videos or audio files. The speech is turned into text on this PC.',
         'The subtitles are saved as an SRT file with the same name as the video, so TVs and players find them. They are also added inside MP4 and MKV files, which can be turned off under Settings.',
         'Choose the model under Settings. Small is a good start. Larger models make fewer mistakes, but are slower. The model is downloaded the first time.',
         'The graphics card is used when there is one. The text is not perfect, especially with music, noise or several people talking at once.',
@@ -66,6 +66,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versions',
     versions: [
+      ['v0.14.0', 'New Convert tab with Make files TV-friendly and Make English subtitles, moved out of Cut. Files can also be dropped on the cards.'],
       ['v0.13.0', 'English subtitles from speech with whisper.cpp, on this PC. The graphics card is used through Vulkan when there is one. SRT next to the file, and inside MP4 and MKV.'],
       ['v0.12.1', 'Old video formats (WMV, MPG, VOB, MTS, 3GP and more) can be chosen directly. Interlaced video is deinterlaced when it is made TV-friendly.'],
       ['v0.12.0', 'Playlists in Custom download. Make several files TV-friendly at once. SponsorBlock removes sponsor segments from YouTube videos. Loop in Cut.'],
@@ -104,7 +105,6 @@ const CONTENT: Record<Language, Content> = {
         'Velg antall klipp, fra 1 til 10. Hvert klipp blir en egen fil.',
         'Velg Video og lyd eller Bare lyd for hvert klipp. Bare lyd bruker første lydspor og lagres som MP3, med mindre du velger et annet format.',
         'TV-vennlig MP4 lagrer et videoklipp som H.264 og AAC, som spilles på nesten alle TV-er. Det som ikke allerede har det formatet, kodes om. Det tar lengre tid.',
-        'Gjør filer TV-vennlige gjør om én eller flere videoer samtidig. Nye filer lagres ved siden av, med (TV) i navnet. Gamle formater som WMV, MPG, VOB, MTS og 3GP virker også, og linjeflettet video får fjernet linjeflettingen.',
         'Løkke spiller valgt klipp om og om igjen, så det er lettere å justere start og slutt.',
         'For lydklipp velger du lydformat. Original beholder lyden uendret. MP3, M4A og Opus spilles nesten overalt, men koster litt kvalitet.',
         'Merk hvilket klipp du jobber med, og sett start og slutt med knappene, tastene eller stripen.',
@@ -114,8 +114,9 @@ const CONTENT: Record<Language, Content> = {
         'Eksporter og legg i Skjøt eksporterer klippene og legger dem i Skjøt i riktig rekkefølge.',
         'Originalfilen endres aldri. Klippene lagres ved siden av den, eller i mappen du har valgt under Innstillinger.',
       ]],
-      ['Engelske undertekster', [
-        'Velg Lag engelske undertekster under Klipp, og velg én eller flere videoer eller lydfiler. Talen gjøres om til tekst på denne PC-en.',
+      ['Konverter', [
+        'Gjør filer TV-vennlige gjør om én eller flere videoer samtidig. Nye filer lagres ved siden av, med (TV) i navnet. Gamle formater som WMV, MPG, VOB, MTS og 3GP virker også, og linjeflettet video får fjernet linjeflettingen.',
+        'Under Konverter velger du Velg filer under Lag engelske undertekster, eller slipper filer på kortet, og velger én eller flere videoer eller lydfiler. Talen gjøres om til tekst på denne PC-en.',
         'Undertekstene lagres som en SRT-fil med samme navn som videoen, så TV-er og spillere finner dem. De legges også inni MP4- og MKV-filer, som kan slås av under Innstillinger.',
         'Velg modell under Innstillinger. Small er et godt utgangspunkt. Større modeller gjør færre feil, men er tregere. Modellen lastes ned første gang.',
         'Skjermkortet brukes når det finnes. Teksten blir ikke feilfri, særlig med musikk, støy eller flere som snakker samtidig.',
@@ -145,6 +146,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versjoner',
     versions: [
+      ['v0.14.0', 'Ny fane Konverter med Gjør filer TV-vennlige og Lag engelske undertekster, flyttet ut av Klipp. Filer kan også slippes på kortene.'],
       ['v0.13.0', 'Engelske undertekster fra tale med whisper.cpp, på denne PC-en. Skjermkortet brukes via Vulkan når det finnes. SRT ved siden av filen, og inni MP4 og MKV.'],
       ['v0.12.1', 'Gamle videoformater (WMV, MPG, VOB, MTS, 3GP med flere) kan velges direkte. Linjeflettet video får fjernet linjeflettingen når den gjøres TV-vennlig.'],
       ['v0.12.0', 'Spillelister i Tilpasset nedlasting. Gjør flere filer TV-vennlige samtidig. SponsorBlock fjerner sponsorbiter fra YouTube-videoer. Løkke i Klipp.'],

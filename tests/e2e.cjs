@@ -78,7 +78,7 @@ const assert = require('node:assert/strict');
   assert.deepEqual(readdirSync(listDir).filter((f) => f.endsWith('.mp4')).map((f) => f.slice(0, 5)).sort(), ['01 - ', '03 - '], 'nummer fra listen foran filnavnet');
 
   // Åpne nedlastet fil i klipperen og kontroller avspilling med seek
-  await page.getByRole('button', { name: 'Open in cutter' }).click();
+  await page.getByRole('button', { name: 'Open in cutter' }).last().click();
   await page.locator('video').waitFor();
   await page.waitForFunction(() => document.querySelector('video').readyState >= 2, null, { timeout: 20000 });
   const seeked = await page.evaluate(async () => {
@@ -232,6 +232,14 @@ const assert = require('node:assert/strict');
   await page.getByText('The clips from last time were restored.').waitFor({ timeout: 15000 });
   assert.equal(await page.getByLabel('Number of clips').inputValue(), '3');
   assert.equal(await page.getByRole('textbox', { name: 'Start clip 3' }).inputValue(), '00:00:12.000');
+
+  // Konverter: egen fane. En fil som allerede er H.264 og AAC i MP4 hoppes over.
+  await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, file);
+  await page.getByRole('button', { name: 'Convert', exact: true }).click();
+  await page.getByRole('heading', { name: 'Make English subtitles' }).waitFor();
+  await page.screenshot({ path: join(shots, '19-konverter.png') });
+  await page.getByRole('button', { name: 'Choose videos' }).click();
+  await page.locator('.job', { hasText: 'Already TV-friendly' }).first().waitFor({ timeout: 30000 });
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('heading', { name: 'Tools' }).waitFor();

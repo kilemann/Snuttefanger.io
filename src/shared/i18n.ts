@@ -5,7 +5,9 @@ export type Language = 'en' | 'nb';
 export const LANGUAGES: { id: Language; name: string }[] = [{ id: 'en', name: 'English' }, { id: 'nb', name: 'Norsk' }];
 
 const en = {
-  'nav.download': 'Download', 'nav.cut': 'Cut', 'nav.join': 'Join', 'nav.queue': 'Queue', 'nav.settings': 'Settings',
+  'nav.download': 'Download', 'nav.cut': 'Cut', 'nav.join': 'Join', 'nav.convert': 'Convert', 'nav.queue': 'Queue',
+  'conv.title': 'Convert', 'conv.tvTitle': 'Make files TV-friendly', 'conv.tvButton': 'Choose videos', 'conv.subsTitle': 'Make English subtitles', 'conv.subsButton': 'Choose files',
+  'conv.orDrop': 'or drop files here', 'conv.model': 'Model:', 'conv.modelFirst': 'downloaded the first time', 'nav.settings': 'Settings',
   'app.menu': 'Main menu', 'app.about': 'About and help',
   'app.toolsBanner': 'Snuttefanger needs yt-dlp and FFmpeg before it can download and cut.', 'app.goToTools': 'Go to tools',
 
@@ -133,7 +135,9 @@ const en = {
 type Key = keyof typeof en;
 
 const nb: Record<Key, string> = {
-  'nav.download': 'Last ned', 'nav.cut': 'Klipp', 'nav.join': 'Skjøt', 'nav.queue': 'Kø', 'nav.settings': 'Innstillinger',
+  'nav.download': 'Last ned', 'nav.cut': 'Klipp', 'nav.join': 'Skjøt', 'nav.convert': 'Konverter', 'nav.queue': 'Kø',
+  'conv.title': 'Konverter', 'conv.tvTitle': 'Gjør filer TV-vennlige', 'conv.tvButton': 'Velg videoer', 'conv.subsTitle': 'Lag engelske undertekster', 'conv.subsButton': 'Velg filer',
+  'conv.orDrop': 'eller slipp filer her', 'conv.model': 'Modell:', 'conv.modelFirst': 'lastes ned første gang', 'nav.settings': 'Innstillinger',
   'app.menu': 'Hovedmeny', 'app.about': 'Om appen og hjelp',
   'app.toolsBanner': 'Snuttefanger trenger yt-dlp og FFmpeg før den kan laste ned og klippe.', 'app.goToTools': 'Gå til verktøy',
 

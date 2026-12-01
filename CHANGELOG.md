@@ -2,6 +2,12 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.14.0 (2026-12-01)
+
+### Changed
+- New Convert tab between Join and Queue, with Make files TV-friendly and Make English subtitles as two cards. They were buttons in Cut before.
+- Files can be dropped on a card, as well as chosen with the button. The subtitle card shows which model is used, and whether it is downloaded the first time.
+
 ## 0.13.0 (2026-11-30)
 
 ### Added

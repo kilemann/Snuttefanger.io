@@ -82,23 +82,6 @@ function TimeField({ label, value, onCommit, onFocus }: { label: string; value: 
 export function EditorView({ media, error, onOpen, onQueued, onSendToJoin }: { media: OpenedMedia | null; error: string | null; onOpen(p: string): void; onQueued(): void; onSendToJoin(ids: string[]): void }) {
   const [over, setOver] = useState(false);
   const pick = async () => { const p = await api.pickMedia(); if (p) onOpen(p); };
-  const [tvError, setTvError] = useState<string | null>(null);
-  const makeTv = async () => {
-    setTvError(null);
-    const paths = await api.pickMediaMany();
-    if (paths.length === 0) return;
-    try { await api.startTv(paths); onQueued(); }
-    catch (e) { setTvError(cleanError(e)); }
-  };
-  const tvButton = <button className="btn" title={t('cut.tvManyTip')} onClick={makeTv}>{t('cut.tvMany')}</button>;
-  const makeSubs = async () => {
-    setTvError(null);
-    const paths = await api.pickMediaMany();
-    if (paths.length === 0) return;
-    try { await api.startSubtitles(paths); onQueued(); }
-    catch (e) { setTvError(cleanError(e)); }
-  };
-  const subsButton = <button className="btn" title={t('cut.subsTip')} onClick={makeSubs}>{t('cut.subsMany')}</button>;
   const onDrop = (e: DragEvent) => {
     e.preventDefault(); setOver(false);
     const f = e.dataTransfer.files[0];
@@ -118,12 +101,6 @@ export function EditorView({ media, error, onOpen, onQueued, onSendToJoin }: { m
           <p>{t('cut.drop')}</p>
           <button className="btn primary" onClick={pick}>{t('cut.open')}</button>
         </div>
-        <div className="section">
-          <div className="row">{tvButton}{subsButton}</div>
-          <p className="muted small" style={{ marginTop: 8 }}>{t('cut.tvManyTip')}</p>
-          <p className="muted small">{t('cut.subsTip')}</p>
-          {tvError && <p className="error small" role="alert">{tvError}</p>}
-        </div>
       </div>
     );
   }
@@ -131,14 +108,9 @@ export function EditorView({ media, error, onOpen, onQueued, onSendToJoin }: { m
     <div {...dnd}>
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
         <h1 style={{ margin: 0, overflowWrap: 'anywhere' }}>{media.fileName}</h1>
-        <div className="row">
-          {tvButton}
-          {subsButton}
-          <button className="btn" onClick={pick}>{t('cut.openAnother')}</button>
-        </div>
+        <button className="btn" onClick={pick}>{t('cut.openAnother')}</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {tvError && <p className="error small" role="alert">{tvError}</p>}
       <Cutter key={media.src} media={media} onQueued={onQueued} onSendToJoin={onSendToJoin} />
     </div>
   );
