@@ -36,6 +36,7 @@ const CONTENT: Record<Language, Content> = {
       ]],
       ['Convert', [
         'Make files TV-friendly converts one or more videos at once. New files are saved next to them with (TV) in the name. Old formats such as WMV, MPG, VOB, MTS and 3GP work too, and interlaced video is deinterlaced.',
+        'When video is re-encoded, the quality is chosen under Settings: Fast, Better (default) or Best. Better and Best give a sharper picture, but take longer.',
         'Under Convert, select Choose files under Make English subtitles, or drop files on the card, and choose one or more videos or audio files. The speech is turned into text on this PC.',
         'The subtitles are saved as an SRT file with the same name as the video, so TVs and players find them. They are also added inside MP4 and MKV files, which can be turned off under Settings.',
         'Choose the model under Settings. Small is a good start. Larger models make fewer mistakes, but are slower. The model is downloaded the first time.',
@@ -66,6 +67,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versions',
     versions: [
+      ['v0.15.0', 'Choice of quality for TV-friendly MP4 under Settings: Fast, Better (new default) or Best.'],
       ['v0.14.0', 'New Convert tab with Make files TV-friendly and Make English subtitles, moved out of Cut. Files can also be dropped on the cards.'],
       ['v0.13.0', 'English subtitles from speech with whisper.cpp, on this PC. The graphics card is used through Vulkan when there is one. SRT next to the file, and inside MP4 and MKV.'],
       ['v0.12.1', 'Old video formats (WMV, MPG, VOB, MTS, 3GP and more) can be chosen directly. Interlaced video is deinterlaced when it is made TV-friendly.'],
@@ -116,6 +118,7 @@ const CONTENT: Record<Language, Content> = {
       ]],
       ['Konverter', [
         'Gjør filer TV-vennlige gjør om én eller flere videoer samtidig. Nye filer lagres ved siden av, med (TV) i navnet. Gamle formater som WMV, MPG, VOB, MTS og 3GP virker også, og linjeflettet video får fjernet linjeflettingen.',
+        'Når video kodes om, velges kvaliteten under Innstillinger: Rask, Bedre (standard) eller Best. Bedre og Best gir skarpere bilde, men tar lengre tid.',
         'Under Konverter velger du Velg filer under Lag engelske undertekster, eller slipper filer på kortet, og velger én eller flere videoer eller lydfiler. Talen gjøres om til tekst på denne PC-en.',
         'Undertekstene lagres som en SRT-fil med samme navn som videoen, så TV-er og spillere finner dem. De legges også inni MP4- og MKV-filer, som kan slås av under Innstillinger.',
         'Velg modell under Innstillinger. Small er et godt utgangspunkt. Større modeller gjør færre feil, men er tregere. Modellen lastes ned første gang.',
@@ -146,6 +149,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versjoner',
     versions: [
+      ['v0.15.0', 'Valg av kvalitet for TV-vennlig MP4 under Innstillinger: Rask, Bedre (ny standard) eller Best.'],
       ['v0.14.0', 'Ny fane Konverter med Gjør filer TV-vennlige og Lag engelske undertekster, flyttet ut av Klipp. Filer kan også slippes på kortene.'],
       ['v0.13.0', 'Engelske undertekster fra tale med whisper.cpp, på denne PC-en. Skjermkortet brukes via Vulkan når det finnes. SRT ved siden av filen, og inni MP4 og MKV.'],
       ['v0.12.1', 'Gamle videoformater (WMV, MPG, VOB, MTS, 3GP med flere) kan velges direkte. Linjeflettet video får fjernet linjeflettingen når den gjøres TV-vennlig.'],

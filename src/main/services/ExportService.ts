@@ -2,7 +2,7 @@ import { msg, translate, type Language } from '../../shared/i18n';
 import { existsSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import type { AudioTarget, CutMode, CutRequest, Job, JobProgress, MediaInfo } from '../../shared/types';
+import type { AudioTarget, CutMode, CutRequest, Job, JobProgress, MediaInfo, TvQuality } from '../../shared/types';
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
@@ -141,7 +141,7 @@ export function parseOutTime(line: string): number | null {
   return m ? Number(m[1]) / 1e6 : null;
 }
 
-export interface ExportDeps { ffmpeg(): string; ffprobe(): string; exportDir(): string; language?(): Language; }
+export interface ExportDeps { ffmpeg(): string; ffprobe(): string; exportDir(): string; language?(): Language; tvQuality?(): TvQuality }
 
 export class CutRunner implements JobRunner<CutRequest> {
   constructor(private readonly deps: ExportDeps) {}
@@ -159,7 +159,7 @@ export class CutRunner implements JobRunner<CutRequest> {
       await mkdir(dirname(output), { recursive: true });
       if (mode === 'tv') {
         const plan = tvPlan(source)!;
-        const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, output, plan, { start: req.startSeconds, end: req.endSeconds }), {
+        const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, output, plan, { start: req.startSeconds, end: req.endSeconds }, this.deps.tvQuality?.()), {
           onStdoutLine: (line) => {
             const t = parseOutTime(line);
             if (t !== null) onProgress({ percent: Math.min(100, (t / wanted) * 100), speedBps: null, etaSeconds: null, totalBytes: null });

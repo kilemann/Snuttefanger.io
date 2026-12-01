@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LANGUAGES, type Language, type TextKey } from '../../shared/i18n';
-import type { AudioFormat, InstallState, Quality, Settings, SubtitleStatus, ToolName, ToolStatus, VideoContainer, WhisperModel } from '../../shared/types';
+import type { AudioFormat, InstallState, Quality, Settings, SubtitleStatus, ToolName, ToolStatus, TvQuality, VideoContainer, WhisperModel } from '../../shared/types';
+import { TV_QUALITIES } from '../../shared/types';
 import { cleanError } from '../main';
 import { FolderRow } from './FolderRow';
 import { t, tm } from '../i18n';
@@ -144,12 +145,18 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
               {['mp3', 'm4a', 'opus', 'aac', 'flac', 'wav'].map((a) => <option key={a} value={a}>{a.toUpperCase()}</option>)}
             </select>
           </label>
+          <label className="field">{t('set.tvQuality')}
+            <select aria-label={t('set.tvQuality')} value={settings.tvQuality} onChange={(e) => save({ tvQuality: e.target.value as TvQuality })}>
+              {TV_QUALITIES.map((q) => <option key={q} value={q}>{t(`tvq.${q}` as TextKey)}</option>)}
+            </select>
+          </label>
           <label className="field">{t('set.simultaneous')}
             <select aria-label={t('set.simultaneous')} value={settings.maxDownloads} onChange={(e) => save({ maxDownloads: Number(e.target.value) })}>
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
         </div>
+        <p className="muted small" style={{ marginTop: 6 }}>{t('set.tvQualityNote')}</p>
         <label className="row small" style={{ marginTop: 12 }}>
           <input type="checkbox" checked={settings.embedThumbnail} onChange={(e) => save({ embedThumbnail: e.target.checked })} />
           {t('set.thumbnail')}

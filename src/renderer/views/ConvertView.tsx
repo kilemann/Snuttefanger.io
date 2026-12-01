@@ -16,7 +16,12 @@ export function ConvertView({ settings, onQueued, onGoSettings }: { settings: Se
     <div className="narrow">
       <h1>{t('conv.title')}</h1>
       <Card id="tv" accent="cv-tv" title={t('conv.tvTitle')} desc={t('cut.tvManyTip')} button={t('conv.tvButton')}
-        start={(paths) => api.startTv(paths)} onQueued={onQueued} />
+        start={(paths) => api.startTv(paths)} onQueued={onQueued}>
+        <p className="muted small folder-info">
+          {t('conv.quality')} <code>{t(`tvq.${settings.tvQuality}` as TextKey)}</code>.{' '}
+          <button className="linkbtn" onClick={onGoSettings}>{t('dl.changeInSettings')}</button>
+        </p>
+      </Card>
       <Card id="subs" accent="cv-subs" title={t('conv.subsTitle')} desc={t('cut.subsTip')} button={t('conv.subsButton')}
         start={(paths) => api.startSubtitles(paths)} onQueued={onQueued}
         disabled={subs !== null && !subs.available} >

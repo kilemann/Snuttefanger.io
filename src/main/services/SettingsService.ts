@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isLanguage } from '../../shared/i18n';
-import type { Settings } from '../../shared/types';
+import type { Settings, TvQuality } from '../../shared/types';
+import { TV_QUALITIES } from '../../shared/types';
 import { isWhisperModel } from './SubtitleService';
 
 const QUALITIES = ['best', 2160, 1440, 1080, 720, 480];
@@ -35,6 +36,7 @@ export function sanitizeSettings(raw: Partial<Settings>, defaults: Settings): Se
     whisperModel: isWhisperModel(raw.whisperModel) ? raw.whisperModel : defaults.whisperModel,
     subsGpu: typeof raw.subsGpu === 'boolean' ? raw.subsGpu : defaults.subsGpu,
     subsEmbed: typeof raw.subsEmbed === 'boolean' ? raw.subsEmbed : defaults.subsEmbed,
+    tvQuality: TV_QUALITIES.includes(raw.tvQuality as TvQuality) ? raw.tvQuality as TvQuality : defaults.tvQuality,
   };
 }
 

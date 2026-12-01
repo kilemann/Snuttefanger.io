@@ -1,5 +1,9 @@
 import type { Language } from './i18n';
 
+/** Kvalitet når video kodes om til H.264. */
+export type TvQuality = 'fast' | 'better' | 'best';
+export const TV_QUALITIES: TvQuality[] = ['fast', 'better', 'best'];
+
 export type JobKind = 'download' | 'export' | 'join' | 'tv' | 'subs';
 
 /** whisper.cpp-modeller for engelsk tale. */
@@ -195,6 +199,8 @@ export interface Settings {
   subsGpu: boolean;
   /** Legg undertekstene inni videofilen i tillegg til .srt-filen. */
   subsEmbed: boolean;
+  /** Kvalitet for TV-vennlig MP4 når videoen kodes om. */
+  tvQuality: TvQuality;
   /** Mappe for skjøtede filer. Tom betyr samme mappe som første fil. */
   joinDir: string;
 }

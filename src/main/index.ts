@@ -52,7 +52,7 @@ app.whenReady().then(() => {
     downloadDir: join(app.getPath('videos'), 'Snuttefanger'), exportDir: '', quality: 'best', container: 'mp4', audioFormat: 'mp3',
     maxDownloads: 3, embedThumbnail: true, ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '',
     language: languageFromLocale(app.getLocale()), checkUpdates: true, dismissedVersion: '',
-    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true,
+    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, tvQuality: 'better',
   });
   const binaries = new BinaryManager(join(data, 'bin'), () => settings.get(), (s: InstallState) => send('install', s));
   const queue = new JobQueue((jobs: Job[]) => send('jobs', jobs));
@@ -64,6 +64,7 @@ app.whenReady().then(() => {
     tempRoot,
     embedThumbnail: () => settings.get().embedThumbnail,
     removeSponsors: () => settings.get().removeSponsors,
+    tvQuality: () => settings.get().tvQuality,
   };
   queue.register('download', new DownloadRunner(deps));
   const joinDeps: JoinDeps = {
@@ -87,9 +88,10 @@ app.whenReady().then(() => {
     available: whisperDir() !== null,
     models: WHISPER_MODELS.map((name) => ({ name, bytes: MODELS[name].bytes, downloaded: existsSync(subtitles.modelPath(name)) })),
   });
-  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe') }));
+  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), quality: () => settings.get().tvQuality }));
   queue.register('export', new CutRunner({
     ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), exportDir: () => settings.get().exportDir, language: () => settings.get().language,
+    tvQuality: () => settings.get().tvQuality,
   }));
 
   const pickFolder = async (current?: string) => {

@@ -138,6 +138,9 @@ test('ugyldige innstillinger faller tilbake til standard', () => {
   const d = { downloadDir: '/d', exportDir: '', quality: 'best', container: 'mp4', audioFormat: 'mp3', maxDownloads: 3, embedThumbnail: true, ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '', language: 'en', checkUpdates: true, dismissedVersion: '' } as Settings;
   const s = sanitizeSettings({ quality: 123 as never, maxDownloads: 99, audioFormat: 'flac' }, d);
   assert.equal(s.quality, 'best'); assert.equal(s.maxDownloads, 3); assert.equal(s.audioFormat, 'flac');
+  const withTv = { ...d, tvQuality: 'better' } as Settings;
+  assert.equal(sanitizeSettings({ tvQuality: 'ultra' as never }, withTv).tvQuality, 'better');
+  assert.equal(sanitizeSettings({ tvQuality: 'best' }, withTv).tvQuality, 'best');
 });
 
 function fakeRunner() {
@@ -366,7 +369,7 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   assert.equal(sanitizeSettings({ checkUpdates: false, dismissedVersion: '0.7.1' }, d).checkUpdates, false);
   assert.equal(sanitizeSettings({ checkUpdates: 'nei' as never }, d).checkUpdates, true);
   // Oppgradering fra 0.8: de nye mappene arver mappene som gjaldt før.
-  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true } as Settings;
+  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, tvQuality: 'better' } as Settings;
   const old = sanitizeSettings({ downloadDir: '/mine', exportDir: '/klipp' }, fresh);
   assert.deepEqual([old.quickMp3Dir, old.cutDownloadDir, old.joinDir, old.cutDownloadMode], ['/mine', '/mine', '/klipp', 'video']);
   const neu = sanitizeSettings({}, fresh);
@@ -384,6 +387,11 @@ test('TV-vennlig MP4: bare det som ikke er H.264 eller AAC kodes om, og omslaget
   assert.deepEqual([p.encodeVideo, p.encodeAudio, p.coverIndex], [true, true, 2]);
   const a = buildTvArgs('/a/x.mp4', '/a/y.mp4', p);
   assert.equal(a[a.indexOf('-c:v:0') + 1], 'libx264');
+  assert.deepEqual([a[a.indexOf('-preset') + 1], a[a.indexOf('-crf') + 1]], ['medium', '18'], 'Bedre er standard');
+  const fast = buildTvArgs('/a/x.mp4', '/a/y.mp4', p, undefined, 'fast');
+  assert.deepEqual([fast[fast.indexOf('-preset') + 1], fast[fast.indexOf('-crf') + 1]], ['veryfast', '20']);
+  const best = buildTvArgs('/a/x.mp4', '/a/y.mp4', p, undefined, 'best');
+  assert.deepEqual([best[best.indexOf('-preset') + 1], best[best.indexOf('-crf') + 1]], ['slow', '17']);
   assert.equal(a[a.indexOf('-pix_fmt') + 1], 'yuv420p');
   assert.equal(a[a.indexOf('-c:a') + 1], 'aac');
   assert.equal(a[a.indexOf('-c:v:1') + 1], 'copy');

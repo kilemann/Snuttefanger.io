@@ -1,7 +1,7 @@
 import { msg } from '../../shared/i18n';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { DownloadRequest, Job, JobProgress, PlaylistEntry, UrlInfo } from '../../shared/types';
+import type { DownloadRequest, Job, JobProgress, PlaylistEntry, TvQuality, UrlInfo } from '../../shared/types';
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
@@ -138,6 +138,7 @@ export interface DownloaderDeps {
   tempRoot: string;
   embedThumbnail(): boolean;
   removeSponsors?(): boolean;
+  tvQuality?(): TvQuality;
 }
 
 export async function fetchUrlInfo(deps: DownloaderDeps, url: string, playlist = false): Promise<UrlInfo> {
@@ -190,7 +191,7 @@ export class DownloadRunner implements JobRunner<DownloadRequest> {
     if (isStopped()) throw new Error(msg('err.stopped'));
     const temp = join(dirname(path), `.snutt-tv-${process.pid}-${Date.now()}.mp4`);
     onProgress({ percent: 0, speedBps: null, etaSeconds: null, totalBytes: null });
-    const step = runProcess(ffmpeg, buildTvArgs(path, temp, plan), {
+    const step = runProcess(ffmpeg, buildTvArgs(path, temp, plan, undefined, this.deps.tvQuality?.()), {
       onStdoutLine: (line) => {
         const m = line.match(/^out_time_us=(\d+)/);
         if (m) onProgress({ percent: Math.min(100, (Number(m[1]) / 1e6 / info.durationSeconds) * 100), speedBps: null, etaSeconds: null, totalBytes: null });

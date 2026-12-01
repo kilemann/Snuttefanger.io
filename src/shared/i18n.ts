@@ -7,6 +7,8 @@ export const LANGUAGES: { id: Language; name: string }[] = [{ id: 'en', name: 'E
 const en = {
   'nav.download': 'Download', 'nav.cut': 'Cut', 'nav.join': 'Join', 'nav.convert': 'Convert', 'nav.queue': 'Queue',
   'conv.title': 'Convert', 'conv.tvTitle': 'Make files TV-friendly', 'conv.tvButton': 'Choose videos', 'conv.subsTitle': 'Make English subtitles', 'conv.subsButton': 'Choose files',
+  'set.tvQuality': 'TV-friendly quality', 'set.tvQualityNote': 'Used when video is re-encoded for TV. Better and Best give a sharper picture, especially in fast motion, but take longer.',
+  'tvq.fast': 'Fast', 'tvq.better': 'Better', 'tvq.best': 'Best (slowest)', 'conv.quality': 'Quality:',
   'conv.orDrop': 'or drop files here', 'conv.model': 'Model:', 'conv.modelFirst': 'downloaded the first time', 'nav.settings': 'Settings',
   'app.menu': 'Main menu', 'app.about': 'About and help',
   'app.toolsBanner': 'Snuttefanger needs yt-dlp and FFmpeg before it can download and cut.', 'app.goToTools': 'Go to tools',
@@ -137,6 +139,8 @@ type Key = keyof typeof en;
 const nb: Record<Key, string> = {
   'nav.download': 'Last ned', 'nav.cut': 'Klipp', 'nav.join': 'Skjøt', 'nav.convert': 'Konverter', 'nav.queue': 'Kø',
   'conv.title': 'Konverter', 'conv.tvTitle': 'Gjør filer TV-vennlige', 'conv.tvButton': 'Velg videoer', 'conv.subsTitle': 'Lag engelske undertekster', 'conv.subsButton': 'Velg filer',
+  'set.tvQuality': 'Kvalitet for TV-vennlig', 'set.tvQualityNote': 'Brukes når video kodes om for TV. Bedre og Best gir skarpere bilde, særlig i raske bevegelser, men tar lengre tid.',
+  'tvq.fast': 'Rask', 'tvq.better': 'Bedre', 'tvq.best': 'Best (tregest)', 'conv.quality': 'Kvalitet:',
   'conv.orDrop': 'eller slipp filer her', 'conv.model': 'Modell:', 'conv.modelFirst': 'lastes ned første gang', 'nav.settings': 'Innstillinger',
   'app.menu': 'Hovedmeny', 'app.about': 'Om appen og hjelp',
   'app.toolsBanner': 'Snuttefanger trenger yt-dlp og FFmpeg før den kan laste ned og klippe.', 'app.goToTools': 'Gå til verktøy',

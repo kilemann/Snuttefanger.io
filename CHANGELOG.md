@@ -2,6 +2,11 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.15.0 (2026-12-01)
+
+### Added
+- Choice of quality for TV-friendly MP4 under Settings, used when the video is re-encoded: Fast (x264 veryfast, CRF 20, as before), Better (medium, CRF 18, new default) and Best (slow, CRF 17). FFmpeg's H.264 guide calls CRF 17–18 visually lossless or nearly so. Better takes about 3–4 times as long as Fast, and Best about 10 times. The Convert tab shows the quality in use.
+
 ## 0.14.0 (2026-12-01)
 
 ### Changed
