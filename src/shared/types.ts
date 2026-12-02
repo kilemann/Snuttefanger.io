@@ -9,6 +9,9 @@ export type JobKind = 'download' | 'export' | 'join' | 'tv' | 'subs';
 /** whisper.cpp-modeller for engelsk tale. */
 export type WhisperModel = 'base.en' | 'small.en' | 'medium.en' | 'large-v3-turbo';
 
+/** Filer og mapper til Konverter: hvor mange jobber som ble lagt i køen, og hvor mange filer i mappene som var gjort fra før. */
+export interface ConvertResult { queued: number; skipped: number }
+
 export interface SubtitleStatus {
   /** whisper-cli følger med appen. */
   available: boolean;
@@ -255,9 +258,9 @@ export interface SnuttApi {
   /** Gir id-ene til jobbene, i samme rekkefølge som klippene. */
   startCuts(batch: CutBatch): Promise<string[]>;
   /** Gjør filene TV-vennlige. Nye filer lagres ved siden av, med «(TV)» i navnet. */
-  startTv(paths: string[]): Promise<string[]>;
+  startTv(paths: string[]): Promise<ConvertResult>;
   /** Lager engelske undertekster fra talen. */
-  startSubtitles(paths: string[]): Promise<string[]>;
+  startSubtitles(paths: string[]): Promise<ConvertResult>;
   getSubtitleStatus(): Promise<SubtitleStatus>;
   deleteModel(name: WhisperModel): Promise<SubtitleStatus>;
   getJobs(): Promise<Job[]>;

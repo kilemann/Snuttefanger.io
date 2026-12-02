@@ -1,6 +1,6 @@
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import type { TextKey } from '../../shared/i18n';
-import type { Settings, SubtitleStatus } from '../../shared/types';
+import type { ConvertResult, Settings, SubtitleStatus } from '../../shared/types';
 import { cleanError } from '../main';
 import { t } from '../i18n';
 
@@ -15,6 +15,7 @@ export function ConvertView({ settings, onQueued, onGoSettings }: { settings: Se
   return (
     <div className="narrow">
       <h1>{t('conv.title')}</h1>
+      <p className="muted small">{t('conv.folderTip')}</p>
       <Card id="tv" accent="cv-tv" title={t('conv.tvTitle')} desc={t('cut.tvManyTip')} button={t('conv.tvButton')}
         start={(paths) => api.startTv(paths)} onQueued={onQueued}>
         <p className="muted small folder-info">
@@ -38,16 +39,26 @@ export function ConvertView({ settings, onQueued, onGoSettings }: { settings: Se
 
 function Card({ id, accent, title, desc, button, start, onQueued, disabled, children }: {
   id: string; accent: string; title: string; desc: string; button: string; disabled?: boolean;
-  start(paths: string[]): Promise<string[]>; onQueued(): void; children?: ReactNode;
+  start(paths: string[]): Promise<ConvertResult>; onQueued(): void; children?: ReactNode;
 }) {
   const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const run = async (paths: string[]) => {
-    setError(null);
+    setError(null); setInfo(null);
     if (paths.length === 0) return;
-    try { await start(paths); onQueued(); }
+    setBusy(true);
+    try {
+      const r = await start(paths);
+      // Er alt i mappen gjort fra før, blir brukeren her og får vite det.
+      if (r.queued > 0) onQueued();
+      else setInfo(r.skipped > 0 ? t('conv.allDone', { n: String(r.skipped) }) : t('conv.noFiles'));
+    }
     catch (e) { setError(cleanError(e)); }
+    finally { setBusy(false); }
   };
+  const pickFolder = async () => { const dir = await api.pickFolder(); if (dir) await run([dir]); };
   const onDrop = (e: DragEvent) => {
     e.preventDefault(); setOver(false);
     if (disabled) return;
@@ -59,10 +70,12 @@ function Card({ id, accent, title, desc, button, start, onQueued, disabled, chil
       <h2 id={`${id}-title`}>{title}</h2>
       <p className="muted small dl-desc">{desc}</p>
       <div className="row">
-        <button className="btn primary" disabled={disabled} onClick={async () => run(await api.pickMediaMany())}>{button}</button>
+        <button className="btn primary" disabled={disabled || busy} onClick={async () => run(await api.pickMediaMany())}>{button}</button>
+        <button className="btn" disabled={disabled || busy} onClick={pickFolder}>{t('conv.folder')}</button>
         <span className="muted small">{t('conv.orDrop')}</span>
       </div>
       {children}
+      {info && <p className="ok small" role="status">{info}</p>}
       {error && <p className="error small" role="alert">{error}</p>}
     </section>
   );

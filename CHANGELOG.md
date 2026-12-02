@@ -2,6 +2,13 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.16.0 (2026-12-02)
+
+### Added
+- Choose folder on both cards in Convert. Folders can also be dropped on the cards. All video files (and audio files for subtitles) in the folder and its subfolders are added to the queue, in name order with numbers sorted correctly (Ep 2 before Ep 10). Hidden folders are skipped, and at most 2000 files are taken from one folder.
+- Files that are done already are skipped, so the same folder can be run again when new files arrive. TV: files with (TV) in the name, and files that already have a (TV) version. Subtitles: files with a .srt or .en.srt, and originals that have a (TV) version, since that is the one to get subtitles.
+- If everything in the folder is done already, the card says so instead of opening the queue.
+
 ## 0.15.0 (2026-12-01)
 
 ### Added

@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type { ClipProject, CutBatch, CutRequest, DownloadRequest, JoinRequest, PreviewResult, InstallState, Job, Settings, SubtitleStatus, ToolName } from '../shared/types';
+import type { ClipProject, CutBatch, CutRequest, DownloadRequest, JoinRequest, PreviewResult, InstallState, ConvertResult, Job, Settings, SubtitleStatus, ToolName } from '../shared/types';
 import { CUT_MODES } from '../shared/types';
 import { languageFromLocale, msg, translate } from '../shared/i18n';
 import { mediaSrc, registerMediaHandler, registerSchemePrivileges } from './protocol';
@@ -11,6 +11,7 @@ import { DownloadRunner, assertHttpUrl, fetchUrlInfo, type DownloaderDeps } from
 import { CutRunner, MAX_CLIPS, isAudioTarget, outputExtension, safeFileName, validateCut } from './services/ExportService';
 import { JobQueue } from './services/JobQueue';
 import { TvRunner } from './services/TvService';
+import { MEDIA_EXTENSIONS, expandPaths } from './services/FolderScan';
 import { MODELS, SubtitleRunner, WHISPER_MODELS, isWhisperModel, whisperExe } from './services/SubtitleService';
 import { JoinRunner, MAX_JOIN, joinPlan, renderJoin, sanitizeEffects, type JoinDeps, type RenderControl } from './services/JoinService';
 import { ProjectStore } from './services/ProjectStore';
@@ -21,8 +22,6 @@ import { stopAllProcesses } from './services/ProcessManager';
 import { SettingsService } from './services/SettingsService';
 
 // Eldre videoformater er med, så de kan gjøres TV-vennlige: DVD, videokamera, gamle mobiler og Windows Media.
-const MEDIA_EXTENSIONS = ['mp4', 'm4v', 'mkv', 'mov', 'avi', 'webm', 'wmv', 'asf', 'mpg', 'mpeg', 'vob', 'mts', 'm2ts', 'ts', 'dv', '3gp', '3g2', 'flv', 'divx', 'ogv',
-  'mp3', 'flac', 'wav', 'aac', 'm4a', 'ogg', 'opus', 'wma'];
 
 registerSchemePrivileges();
 if (process.env.SNUTT_USER_DATA) app.setPath('userData', process.env.SNUTT_USER_DATA);
@@ -141,16 +140,21 @@ app.whenReady().then(() => {
     });
     return r.canceled ? [] : r.filePaths;
   });
-  ipcMain.handle('tv:start', (_e, paths: string[]) => {
+  // Filer og mapper. Mapper gjøres om til filene i dem og undermappene, uten det som er gjort fra før.
+  ipcMain.handle('tv:start', async (_e, paths: string[]): Promise<ConvertResult> => {
     if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string' || !p)) throw new Error(msg('err.mode'));
     binaries.require('ffmpeg'); binaries.require('ffprobe');
-    return paths.map((p) => queue.enqueue('tv', msg('job.tv', { title: basename(p) }), { input: p }));
+    const { files, skipped } = await expandPaths(paths, 'tv');
+    const ids = files.map((p) => queue.enqueue('tv', msg('job.tv', { title: basename(p) }), { input: p }));
+    return { queued: ids.length, skipped };
   });
-  ipcMain.handle('subs:start', (_e, paths: string[]) => {
+  ipcMain.handle('subs:start', async (_e, paths: string[]): Promise<ConvertResult> => {
     if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string' || !p)) throw new Error(msg('err.mode'));
     if (!whisperDir()) throw new Error(msg('err.noWhisper'));
     binaries.require('ffmpeg'); binaries.require('ffprobe');
-    return paths.map((p) => queue.enqueue('subs', msg('job.subs', { title: basename(p) }), { input: p }));
+    const { files, skipped } = await expandPaths(paths, 'subs');
+    const ids = files.map((p) => queue.enqueue('subs', msg('job.subs', { title: basename(p) }), { input: p }));
+    return { queued: ids.length, skipped };
   });
   ipcMain.handle('subs:status', () => subtitleStatus());
   ipcMain.handle('subs:delete-model', async (_e, name: unknown) => {

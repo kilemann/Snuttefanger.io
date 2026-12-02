@@ -9,7 +9,9 @@ const en = {
   'conv.title': 'Convert', 'conv.tvTitle': 'Make files TV-friendly', 'conv.tvButton': 'Choose videos', 'conv.subsTitle': 'Make English subtitles', 'conv.subsButton': 'Choose files',
   'set.tvQuality': 'TV-friendly quality', 'set.tvQualityNote': 'Used when video is re-encoded for TV. Better and Best give a sharper picture, especially in fast motion, but take longer.',
   'tvq.fast': 'Fast', 'tvq.better': 'Better', 'tvq.best': 'Best (slowest)', 'conv.quality': 'Quality:',
-  'conv.orDrop': 'or drop files here', 'conv.model': 'Model:', 'conv.modelFirst': 'downloaded the first time', 'nav.settings': 'Settings',
+  'conv.orDrop': 'or drop files or folders here', 'conv.folder': 'Choose folder',
+  'conv.allDone': 'Nothing new to do: all {n} files in the folder are done already.', 'conv.noFiles': 'Found no files that can be used in the folder.',
+  'conv.folderTip': 'A folder includes all subfolders. Files that are done already are skipped, so you can run the same folder again when new files arrive.', 'conv.model': 'Model:', 'conv.modelFirst': 'downloaded the first time', 'nav.settings': 'Settings',
   'app.menu': 'Main menu', 'app.about': 'About and help',
   'app.toolsBanner': 'Snuttefanger needs yt-dlp and FFmpeg before it can download and cut.', 'app.goToTools': 'Go to tools',
 
@@ -141,7 +143,9 @@ const nb: Record<Key, string> = {
   'conv.title': 'Konverter', 'conv.tvTitle': 'Gjør filer TV-vennlige', 'conv.tvButton': 'Velg videoer', 'conv.subsTitle': 'Lag engelske undertekster', 'conv.subsButton': 'Velg filer',
   'set.tvQuality': 'Kvalitet for TV-vennlig', 'set.tvQualityNote': 'Brukes når video kodes om for TV. Bedre og Best gir skarpere bilde, særlig i raske bevegelser, men tar lengre tid.',
   'tvq.fast': 'Rask', 'tvq.better': 'Bedre', 'tvq.best': 'Best (tregest)', 'conv.quality': 'Kvalitet:',
-  'conv.orDrop': 'eller slipp filer her', 'conv.model': 'Modell:', 'conv.modelFirst': 'lastes ned første gang', 'nav.settings': 'Innstillinger',
+  'conv.orDrop': 'eller slipp filer eller mapper her', 'conv.folder': 'Velg mappe',
+  'conv.allDone': 'Ingenting nytt å gjøre: alle {n} filene i mappen er gjort fra før.', 'conv.noFiles': 'Fant ingen filer som kan brukes i mappen.',
+  'conv.folderTip': 'En mappe tar med alle undermapper. Filer som er gjort fra før, hoppes over, så du kan kjøre samme mappe igjen når det kommer nye filer.', 'conv.model': 'Modell:', 'conv.modelFirst': 'lastes ned første gang', 'nav.settings': 'Innstillinger',
   'app.menu': 'Hovedmeny', 'app.about': 'Om appen og hjelp',
   'app.toolsBanner': 'Snuttefanger trenger yt-dlp og FFmpeg før den kan laste ned og klippe.', 'app.goToTools': 'Gå til verktøy',
 

@@ -2,7 +2,7 @@
 const { _electron } = require('playwright');
 const { execFileSync } = require('node:child_process');
 const { createServer } = require('node:http');
-const { createReadStream, mkdtempSync, statSync, readdirSync } = require('node:fs');
+const { copyFileSync, createReadStream, mkdirSync, mkdtempSync, statSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const assert = require('node:assert/strict');
@@ -240,6 +240,15 @@ const assert = require('node:assert/strict');
   await page.screenshot({ path: join(shots, '19-konverter.png') });
   await page.getByRole('button', { name: 'Choose videos' }).click();
   await page.locator('.job', { hasText: 'Already TV-friendly' }).first().waitFor({ timeout: 30000 });
+
+  // Mappe der alt er gjort fra før: ingenting legges i køen, og kortet sier fra
+  const doneDir = join(root, 'ferdig mappe', 'Sesong 1');
+  mkdirSync(doneDir, { recursive: true });
+  copyFileSync(file, join(doneDir, 'Ep (TV).mp4'));
+  await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, join(root, 'ferdig mappe'));
+  await page.getByRole('button', { name: 'Convert', exact: true }).click();
+  await page.locator('#tv-title').locator('..').getByRole('button', { name: 'Choose folder' }).click();
+  await page.getByText('Nothing new to do: all 1 files in the folder are done already.').waitFor();
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('heading', { name: 'Tools' }).waitFor();

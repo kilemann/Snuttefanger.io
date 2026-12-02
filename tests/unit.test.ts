@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { assetsFor, parseChecksum } from '../src/main/services/BinaryManager';
 import { assertHttpUrl, buildDownloadArgs, buildInfoArgs, extractError, hasPlaylistParam, outputTemplate, parseInfoJson, parseProgressLine } from '../src/main/services/DownloaderService';
@@ -17,6 +17,7 @@ import { PeakCollector } from '../src/main/services/WaveformService';
 import { snapToQuiet } from '../src/shared/waveform';
 import { alreadyTvFriendly, buildTvArgs, tvOutputPath, tvPlan, tvReady } from '../src/main/services/TvService';
 import { NO_EFFECTS } from '../src/shared/types';
+import { alreadyDone, expandPaths, isTvOutput, listMedia } from '../src/main/services/FolderScan';
 import { buildAudioArgs, buildEmbedArgs, buildWhisperArgs, countCues, embedCodec, isWhisperModel, parseWhisperProgress, srtPathFor } from '../src/main/services/SubtitleService';
 import { languageFromLocale, msg, translate, translateMessage } from '../src/shared/i18n';
 
@@ -479,4 +480,33 @@ test('undertekster: whisper-argumenter, fremdrift, filnavn og innlegging', () =>
   assert.equal(countCues('1\n00:00:00,000 --> 00:00:02,000\nHei\n\n2\r\n00:00:02,000 --> 00:00:03,000\nDu\n'), 2);
   assert.equal(countCues(''), 0);
   assert.ok(isWhisperModel('small.en') && !isWhisperModel('toString') && !isWhisperModel('tiny'));
+});
+
+test('mapper i Konverter: undermapper tas med, og det som er gjort fra før hoppes over', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'snutt-mappe-'));
+  const s1 = join(root, 'Sesong 1'), s2 = join(root, 'Sesong 2'), hidden = join(root, '.skjult');
+  for (const d of [s1, s2, hidden]) mkdirSync(d, { recursive: true });
+  const touch = (p: string) => writeFileSync(p, '');
+  // Episode 1 har TV-versjon og tekst, episode 2 har bare tekst, episode 10 er ny.
+  ['Ep 1.mkv', 'Ep 1 (TV).mp4', 'Ep 1 (TV).srt', 'Ep 2.mkv', 'Ep 2.srt', 'Ep 10.mkv', 'notat.txt'].forEach((f) => touch(join(s1, f)));
+  ['Ep 3.avi', 'Lyd.mp3'].forEach((f) => touch(join(s2, f)));
+  touch(join(hidden, 'Skjult.mkv'));
+
+  assert.deepEqual((await listMedia(root, 'tv')).map((p) => p.slice(root.length + 1)),
+    [join('Sesong 1', 'Ep 1 (TV).mp4'), join('Sesong 1', 'Ep 1.mkv'), join('Sesong 1', 'Ep 2.mkv'), join('Sesong 1', 'Ep 10.mkv'), join('Sesong 2', 'Ep 3.avi')],
+    'bare video til TV, sortert med tall i riktig rekkefølge, uten skjulte mapper');
+  assert.ok((await listMedia(root, 'subs')).some((p) => p.endsWith('Lyd.mp3')), 'undertekster tar også lyd');
+
+  const tv = await expandPaths([root], 'tv');
+  assert.deepEqual(tv.files.map((p) => basename(p)), ['Ep 2.mkv', 'Ep 10.mkv', 'Ep 3.avi']);
+  assert.equal(tv.skipped, 2, 'TV-filen og originalen som har TV-versjon');
+
+  const subs = await expandPaths([root], 'subs');
+  assert.deepEqual(subs.files.map((p) => basename(p)), ['Ep 10.mkv', 'Ep 3.avi', 'Lyd.mp3'], 'TV-versjonen med tekst og originalene med tekst eller TV-versjon hoppes over');
+  assert.equal(subs.skipped, 3);
+
+  const single = join(s1, 'Ep 1.mkv');
+  assert.deepEqual((await expandPaths([single, single], 'tv')).files, [single], 'valgte filer brukes som de er, uten dubletter');
+  assert.ok(isTvOutput('/a/Film (TV) 2.mp4') && !isTvOutput('/a/Film (TV-serie).mp4'));
+  assert.equal(alreadyDone('subs', join(s1, 'Ep 1 (TV).mp4')), true);
 });
