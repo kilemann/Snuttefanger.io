@@ -36,6 +36,7 @@ export function sanitizeSettings(raw: Partial<Settings>, defaults: Settings): Se
     whisperModel: isWhisperModel(raw.whisperModel) ? raw.whisperModel : defaults.whisperModel,
     subsGpu: typeof raw.subsGpu === 'boolean' ? raw.subsGpu : defaults.subsGpu,
     subsEmbed: typeof raw.subsEmbed === 'boolean' ? raw.subsEmbed : defaults.subsEmbed,
+    subsVad: typeof raw.subsVad === 'boolean' ? raw.subsVad : defaults.subsVad,
     tvQuality: TV_QUALITIES.includes(raw.tvQuality as TvQuality) ? raw.tvQuality as TvQuality : defaults.tvQuality,
   };
 }

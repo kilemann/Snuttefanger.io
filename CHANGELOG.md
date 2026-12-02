@@ -2,6 +2,15 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.17.0 (2026-12-02)
+
+### Added
+- Subtitles follow TV-friendly files. Text subtitle tracks inside the file (SRT, ASS, WebVTT, MPEG-4 Timed Text) are kept as MPEG-4 Timed Text in the MP4. Picture subtitles from DVD and Blu-ray cannot be stored that way and are left out. Subtitle files next to the original are copied with the new name: Film.srt becomes Film (TV).srt, and Film.en.srt becomes Film (TV).en.srt. Existing files are not touched. Clips made with TV-friendly MP4 do not get subtitles, as before.
+- Skip parts without speech (VAD) under Settings, on by default. whisper.cpp then uses Silero VAD 6.2.0, which comes with the app, and only sends the parts with speech to Whisper. This gives fewer false lines in music and silence.
+
+### Changed
+- The queue tells what was done with each TV-friendly file: video and audio re-encoded, only the video, only the audio, or moved to MP4 without re-encoding, and how many subtitles came along.
+
 ## 0.16.0 (2026-12-02)
 
 ### Added

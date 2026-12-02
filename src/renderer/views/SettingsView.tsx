@@ -124,6 +124,11 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
           <input type="checkbox" checked={settings.subsEmbed} onChange={(e) => save({ subsEmbed: e.target.checked })} />
           {t('set.subsEmbed')}
         </label>
+        <label className="row small" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={settings.subsVad} onChange={(e) => save({ subsVad: e.target.checked })} />
+          {t('set.subsVad')}
+        </label>
+        <p className="muted small" style={{ marginTop: 4 }}>{t('set.subsVadNote')}</p>
       </div>
 
       <div className="section">

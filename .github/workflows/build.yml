@@ -60,6 +60,18 @@ jobs:
           Remove-Item whisper-bin\vulkan-1.dll -ErrorAction SilentlyContinue
           Copy-Item "$src\LICENSE" whisper-bin\LICENSE-whisper.cpp.txt
           Get-ChildItem whisper-bin | Format-Table Name, Length
+      # Stillhetsfilter (Silero VAD) for whisper.cpp. Hentet fra en fast commit i ggml-org/whisper-vad, så innholdet ikke kan endres.
+      - name: Hent VAD-modellen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = 'whisper-bin\ggml-silero-v6.2.0.bin'
+          if (-not (Test-Path $file)) {
+            curl.exe -fsSL -o $file 'https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin'
+          }
+          $size = (Get-Item $file).Length
+          if ($size -lt 800000 -or $size -gt 1000000) { throw "Uventet størrelse på VAD-modellen: $size" }
+          "VAD-modell: $size byte, SHA-256 $((Get-FileHash $file -Algorithm SHA256).Hash)"
       - name: Sjekk at whisper-cli starter
         shell: pwsh
         run: |

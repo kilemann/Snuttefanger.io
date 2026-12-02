@@ -5,7 +5,7 @@ import type { DownloadRequest, Job, JobProgress, PlaylistEntry, TvQuality, UrlIn
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
-import { buildTvArgs, tvPlan, tvReady } from './TvService';
+import { buildTvArgs, tvNote, tvPlan, tvReady } from './TvService';
 
 const PROGRESS = 'SNUTTPROG';
 const FILE = 'SNUTTFILE';
@@ -206,7 +206,7 @@ export class DownloadRunner implements JobRunner<DownloadRequest> {
     }
     await rm(path, { force: true });
     await rename(temp, path);
-    return { outputPath: path, note: msg('note.tvEncoded') };
+    return { outputPath: path, note: tvNote(plan) };
   }
 
   async cleanup(job: Readonly<Job>): Promise<void> {

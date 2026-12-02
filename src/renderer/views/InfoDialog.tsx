@@ -37,6 +37,7 @@ const CONTENT: Record<Language, Content> = {
       ['Convert', [
         'Make files TV-friendly converts one or more videos at once. New files are saved next to them with (TV) in the name. Old formats such as WMV, MPG, VOB, MTS and 3GP work too, and interlaced video is deinterlaced.',
         'Choose folder adds all files in a folder and its subfolders. Files that are done already are skipped, so you can run the same folder again later.',
+        'Subtitles follow the TV file: text tracks inside the file are kept, and Film.srt is copied to Film (TV).srt. The queue tells what was re-encoded.',
         'When video is re-encoded, the quality is chosen under Settings: Fast, Better (default) or Best. Better and Best give a sharper picture, but take longer.',
         'Under Convert, select Choose files under Make English subtitles, or drop files on the card, and choose one or more videos or audio files. The speech is turned into text on this PC.',
         'The subtitles are saved as an SRT file with the same name as the video, so TVs and players find them. They are also added inside MP4 and MKV files, which can be turned off under Settings.',
@@ -68,6 +69,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versions',
     versions: [
+      ['v0.17.0', 'Subtitles follow TV-friendly files. The queue tells what was re-encoded. Parts without speech are skipped when making subtitles (VAD).'],
       ['v0.16.0', 'Choose a folder in Convert, or drop one on a card. All files in the folder and its subfolders are added, and files that are done already are skipped.'],
       ['v0.15.0', 'Choice of quality for TV-friendly MP4 under Settings: Fast, Better (new default) or Best.'],
       ['v0.14.0', 'New Convert tab with Make files TV-friendly and Make English subtitles, moved out of Cut. Files can also be dropped on the cards.'],
@@ -121,6 +123,7 @@ const CONTENT: Record<Language, Content> = {
       ['Konverter', [
         'Gjør filer TV-vennlige gjør om én eller flere videoer samtidig. Nye filer lagres ved siden av, med (TV) i navnet. Gamle formater som WMV, MPG, VOB, MTS og 3GP virker også, og linjeflettet video får fjernet linjeflettingen.',
         'Velg mappe legger til alle filene i en mappe og undermappene. Filer som er gjort fra før, hoppes over, så du kan kjøre samme mappe igjen senere.',
+        'Undertekster følger med TV-filen: tekstspor inni filen beholdes, og Film.srt kopieres til Film (TV).srt. Køen forteller hva som ble kodet om.',
         'Når video kodes om, velges kvaliteten under Innstillinger: Rask, Bedre (standard) eller Best. Bedre og Best gir skarpere bilde, men tar lengre tid.',
         'Under Konverter velger du Velg filer under Lag engelske undertekster, eller slipper filer på kortet, og velger én eller flere videoer eller lydfiler. Talen gjøres om til tekst på denne PC-en.',
         'Undertekstene lagres som en SRT-fil med samme navn som videoen, så TV-er og spillere finner dem. De legges også inni MP4- og MKV-filer, som kan slås av under Innstillinger.',
@@ -152,6 +155,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versjoner',
     versions: [
+      ['v0.17.0', 'Undertekster følger med TV-vennlige filer. Køen forteller hva som ble kodet om. Partier uten tale hoppes over ved teksting (VAD).'],
       ['v0.16.0', 'Velg en mappe i Konverter, eller slipp den på et kort. Alle filene i mappen og undermappene legges til, og filer som er gjort fra før, hoppes over.'],
       ['v0.15.0', 'Valg av kvalitet for TV-vennlig MP4 under Innstillinger: Rask, Bedre (ny standard) eller Best.'],
       ['v0.14.0', 'Ny fane Konverter med Gjør filer TV-vennlige og Lag engelske undertekster, flyttet ut av Klipp. Filer kan også slippes på kortene.'],

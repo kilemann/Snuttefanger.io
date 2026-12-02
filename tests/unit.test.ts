@@ -15,7 +15,7 @@ import { cutOutputPath, safeFileName } from '../src/main/services/ExportService'
 import { buildJoinArgs, buildJoinGraph, concatList, hasEffects, joinPlan, outputLength, parseSilence, sanitizeEffects } from '../src/main/services/JoinService';
 import { PeakCollector } from '../src/main/services/WaveformService';
 import { snapToQuiet } from '../src/shared/waveform';
-import { alreadyTvFriendly, buildTvArgs, tvOutputPath, tvPlan, tvReady } from '../src/main/services/TvService';
+import { alreadyTvFriendly, buildTvArgs, copySidecarSubtitles, tvNote, tvOutputPath, tvPlan, tvReady } from '../src/main/services/TvService';
 import { NO_EFFECTS } from '../src/shared/types';
 import { alreadyDone, expandPaths, isTvOutput, listMedia } from '../src/main/services/FolderScan';
 import { buildAudioArgs, buildEmbedArgs, buildWhisperArgs, countCues, embedCodec, isWhisperModel, parseWhisperProgress, srtPathFor } from '../src/main/services/SubtitleService';
@@ -370,7 +370,7 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   assert.equal(sanitizeSettings({ checkUpdates: false, dismissedVersion: '0.7.1' }, d).checkUpdates, false);
   assert.equal(sanitizeSettings({ checkUpdates: 'nei' as never }, d).checkUpdates, true);
   // Oppgradering fra 0.8: de nye mappene arver mappene som gjaldt før.
-  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, tvQuality: 'better' } as Settings;
+  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better' } as Settings;
   const old = sanitizeSettings({ downloadDir: '/mine', exportDir: '/klipp' }, fresh);
   assert.deepEqual([old.quickMp3Dir, old.cutDownloadDir, old.joinDir, old.cutDownloadMode], ['/mine', '/mine', '/klipp', 'video']);
   const neu = sanitizeSettings({}, fresh);
@@ -509,4 +509,32 @@ test('mapper i Konverter: undermapper tas med, og det som er gjort fra før hopp
   assert.deepEqual((await expandPaths([single, single], 'tv')).files, [single], 'valgte filer brukes som de er, uten dubletter');
   assert.ok(isTvOutput('/a/Film (TV) 2.mp4') && !isTvOutput('/a/Film (TV-serie).mp4'));
   assert.equal(alreadyDone('subs', join(s1, 'Ep 1 (TV).mp4')), true);
+});
+
+test('TV-vennlig: undertekster blir med, og køen sier hva som ble gjort', async () => {
+  const probe = (streams: object[]) => parseProbe(JSON.stringify({ format: { duration: '10' }, streams }), '/a/x.mkv', 1);
+  const plan = tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'ac3' },
+    { index: 2, codec_type: 'subtitle', codec_name: 'subrip' }, { index: 3, codec_type: 'subtitle', codec_name: 'hdmv_pgs_subtitle' }, { index: 4, codec_type: 'subtitle', codec_name: 'ass' }]))!;
+  assert.deepEqual(plan.subtitleIndexes, [2, 4], 'tekst kan bli mov_text, bilder fra Blu-ray kan ikke');
+  const a = buildTvArgs('/a/x.mkv', '/a/y.mp4', plan);
+  assert.ok(a.includes('0:2') && a.includes('0:4') && !a.includes('0:3'));
+  assert.equal(a[a.indexOf('-c:s') + 1], 'mov_text');
+  const clip = buildTvArgs('/a/x.mkv', '/a/y.mp4', plan, { start: 1, end: 2 });
+  assert.ok(!clip.includes('0:2') && !clip.includes('-c:s'), 'ikke ved klipping');
+  assert.match(tvNote(plan), /tvAudioOnly/);
+  assert.match(tvNote({ ...plan, encodeVideo: true }), /tvEncoded/);
+  assert.match(tvNote({ ...plan, encodeVideo: true, encodeAudio: false }), /tvVideoOnly/);
+  assert.match(tvNote({ ...plan, encodeAudio: false }), /tvRemuxed/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'snutt-sidecar-'));
+  for (const f of ['Film.mkv', 'Film.srt', 'Film.en.srt', 'Film.no.forced.srt', 'Film 2.srt', 'Film.txt', 'Filmen.srt']) writeFileSync(join(dir, f), f);
+  writeFileSync(join(dir, 'Film (TV).en.srt'), 'finnes');
+  assert.equal(await copySidecarSubtitles(join(dir, 'Film.mkv'), join(dir, 'Film (TV).mp4')), 2);
+  assert.equal(readFileSync(join(dir, 'Film (TV).srt'), 'utf8'), 'Film.srt');
+  assert.equal(readFileSync(join(dir, 'Film (TV).no.forced.srt'), 'utf8'), 'Film.no.forced.srt');
+  assert.equal(readFileSync(join(dir, 'Film (TV).en.srt'), 'utf8'), 'finnes', 'eksisterende filer røres ikke');
+
+  const w = buildWhisperArgs({ model: 'm', wav: 'w', outBase: 'o', gpu: true, threads: 4, vadModel: '/w/ggml-silero-v6.2.0.bin' });
+  assert.deepEqual(w.slice(w.indexOf('--vad'), w.indexOf('--vad') + 3), ['--vad', '-vm', '/w/ggml-silero-v6.2.0.bin']);
+  assert.ok(!buildWhisperArgs({ model: 'm', wav: 'w', outBase: 'o', gpu: true, threads: 4, vadModel: null }).includes('--vad'));
 });

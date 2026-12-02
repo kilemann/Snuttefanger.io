@@ -1,7 +1,7 @@
 // TV-vennlig MP4: H.264-video (8 bit 4:2:0) og AAC-lyd. Det spilles av nesten alle TV-er, telefoner og nettlesere.
 // Samsungs spesifikasjon for 2021-TV-er viser for eksempel ikke VP9 i MP4, og det er det YouTube oftest gir.
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { copyFile, readdir, rm } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { msg } from '../../shared/i18n';
 import type { Job, JobProgress, MediaInfo, TvQuality } from '../../shared/types';
@@ -21,7 +21,12 @@ export interface TvPlan {
   coverIndex?: number;
   /** Linjeflettet video som kodes om, får linjeflettingen fjernet. Ellers blir det striper i bevegelse. */
   deinterlace?: boolean;
+  /** Undertekstspor med tekst. De gjøres om til MPEG-4 Timed Text. Bildeundertekster (DVD, Blu-ray) kan ikke det, og hoppes over. */
+  subtitleIndexes?: number[];
 }
+
+/** Undertekster som er tekst og kan bli mov_text i MP4. */
+export const TEXT_SUBTITLES = ['subrip', 'srt', 'ass', 'ssa', 'mov_text', 'webvtt', 'text'];
 
 const INTERLACED = ['tt', 'bb', 'tb', 'bt'];
 
@@ -42,6 +47,7 @@ export function tvPlan(info: MediaInfo): TvPlan | undefined {
     audioIndex: audio?.index,
     encodeAudio: !!audio && audio.codec !== 'aac',
     coverIndex: cover?.index,
+    subtitleIndexes: info.streams.filter((s) => s.type === 'subtitle' && TEXT_SUBTITLES.includes(s.codec)).map((s) => s.index),
   };
 }
 
@@ -86,9 +92,12 @@ export function buildTvArgs(input: string, output: string, plan: TvPlan, range?:
     '-map', `0:${plan.videoIndex}`,
     ...(plan.audioIndex !== undefined ? ['-map', `0:${plan.audioIndex}`] : []),
     ...(cover !== undefined ? ['-map', `${coverFrom}:${cover}`] : []),
+    // Undertekstene tas bare med for hele filer. Ved klipping blir de borte, som før.
+    ...(range ? [] : (plan.subtitleIndexes ?? []).flatMap((i) => ['-map', `0:${i}`])),
     ...(plan.encodeVideo ? ['-filter:v:0', tvVideoFilter(plan), ...tvVideoEncode(quality)] : ['-c:v:0', 'copy']),
     ...(cover !== undefined ? ['-c:v:1', 'copy', '-disposition:v:1', 'attached_pic'] : []),
     ...(plan.audioIndex === undefined ? [] : plan.encodeAudio ? TV_AUDIO_ENCODE : ['-c:a', 'copy']),
+    ...(!range && plan.subtitleIndexes?.length ? ['-c:s', 'mov_text'] : []),
     '-map_metadata', '0', '-movflags', '+faststart', '-avoid_negative_ts', 'make_zero',
     output,
   ];
@@ -101,6 +110,37 @@ export function tvOutputPath(input: string): string {
   let candidate = join(dir, `${base}.mp4`);
   for (let n = 2; existsSync(candidate); n++) candidate = join(dir, `${base} ${n}.mp4`);
   return candidate;
+}
+
+/** Hva som faktisk ble gjort, til køen. */
+export function tvNote(plan: TvPlan): string {
+  if (plan.encodeVideo && plan.encodeAudio) return msg('note.tvEncoded');
+  if (plan.encodeVideo) return msg('note.tvVideoOnly');
+  if (plan.encodeAudio) return msg('note.tvAudioOnly');
+  return msg('note.tvRemuxed');
+}
+
+/**
+ * Undertekstfiler ved siden av originalen følger med TV-filen: «Film.srt» blir «Film (TV).srt», «Film.en.srt» blir
+ * «Film (TV).en.srt». Da finner TV-en og Spellemannen dem. Filer som finnes fra før, røres ikke.
+ */
+export async function copySidecarSubtitles(input: string, output: string): Promise<number> {
+  const dir = dirname(input);
+  const base = basename(input, extname(input));
+  const outBase = basename(output, extname(output));
+  let names: string[];
+  try { names = await readdir(dir); } catch { return 0; }
+  let copied = 0;
+  for (const name of names) {
+    if (!name.startsWith(`${base}.`)) continue;
+    const rest = name.slice(base.length);
+    // «.srt» eller «.en.srt», «.no.forced.srt» osv. Ikke «Film 2.srt» eller «Film.mp4».
+    if (!/^(\.[A-Za-z]{2,3}(-[A-Za-z0-9]+)?)?(\.forced)?\.(srt|vtt|ass|ssa)$/i.test(rest)) continue;
+    const target = join(dirname(output), `${outBase}${rest}`);
+    if (existsSync(target)) continue;
+    try { await copyFile(join(dir, name), target); copied++; } catch { /* hoppes over */ }
+  }
+  return copied;
 }
 
 /** MP4 og M4V med H.264 og AAC er TV-vennlige fra før og hoppes over. */
@@ -135,7 +175,10 @@ export class TvRunner implements JobRunner<TvRequest> {
       const r = await proc.result;
       if (r.stopped) { await rm(output, { force: true }); throw new Error(msg('err.stopped')); }
       if (r.code !== 0) { await rm(output, { force: true }); throw new Error(msg('err.tv', { detail: r.stderr.trim().split(/\r?\n/).at(-1) ?? '?' })); }
-      return { outputPath: output, note: plan.encodeVideo || plan.encodeAudio ? msg('note.tvEncoded') : msg('note.tvRemuxed') };
+      const copied = await copySidecarSubtitles(req.input, output);
+      const tracks = plan.subtitleIndexes?.length ?? 0;
+      const main = tvNote(plan);
+      return { outputPath: output, note: tracks + copied > 0 ? msg('note.tvWithSubs', { main, subs: msg('note.tvSubs', { n: tracks, m: copied }) }) : main };
     })();
     return { done, stop: () => { stopRequested = true; stopCurrent(); } };
   }

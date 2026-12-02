@@ -202,6 +202,8 @@ export interface Settings {
   subsGpu: boolean;
   /** Legg undertekstene inni videofilen i tillegg til .srt-filen. */
   subsEmbed: boolean;
+  /** Stillhetsfilter (VAD) for undertekster. */
+  subsVad: boolean;
   /** Kvalitet for TV-vennlig MP4 når videoen kodes om. */
   tvQuality: TvQuality;
   /** Mappe for skjøtede filer. Tom betyr samme mappe som første fil. */

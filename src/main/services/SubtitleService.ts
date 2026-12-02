@@ -34,14 +34,20 @@ export function buildAudioArgs(input: string, wav: string): string[] {
   return ['-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', '-i', input, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav];
 }
 
-export interface WhisperOptions { model: string; wav: string; outBase: string; gpu: boolean; threads: number }
+export interface WhisperOptions { model: string; wav: string; outBase: string; gpu: boolean; threads: number; vadModel?: string | null }
+
+/** Silero VAD 6.2.0 for whisper.cpp, fra ggml-org/whisper-vad. Følger med appen i samme mappe som whisper-cli. */
+export const VAD_MODEL = 'ggml-silero-v6.2.0.bin';
 
 /**
  * Engelsk tale til SRT. Korte linjer (maks 42 tegn, delt på ord) passer som undertekst på TV.
  * -sns undertrykker tegn som ikke er tale, som gir færre falske linjer i musikk og stillhet.
  */
 export function buildWhisperArgs(o: WhisperOptions): string[] {
-  return ['-m', o.model, '-f', o.wav, '-l', 'en', '-osrt', '-of', o.outBase, '-t', String(o.threads), '-pp', '-ml', '42', '-sow', '-sns', ...(o.gpu ? [] : ['-ng'])];
+  return ['-m', o.model, '-f', o.wav, '-l', 'en', '-osrt', '-of', o.outBase, '-t', String(o.threads), '-pp', '-ml', '42', '-sow', '-sns',
+    ...(o.gpu ? [] : ['-ng']),
+    // Stillhetsfilter: bare partier med tale sendes til Whisper. Det gir færre falske linjer i musikk og stillhet.
+    ...(o.vadModel ? ['--vad', '-vm', o.vadModel] : [])];
 }
 
 export function parseWhisperProgress(line: string): number | null {
@@ -84,6 +90,8 @@ export interface SubtitleDeps {
   model(): WhisperModel;
   gpu(): boolean;
   embed(): boolean;
+  /** Stillhetsfilter (VAD). Brukes bare når modellen ligger ved whisper-cli. */
+  vad?(): boolean;
   /** Overstyres i testene. */
   modelSource?: string;
   models?: Record<string, ModelInfo>;
@@ -175,7 +183,8 @@ export class SubtitleRunner implements JobRunner<SubtitleRequest> {
         // 2. Tale til tekst.
         const outBase = join(work, 'subs');
         const threads = Math.max(1, Math.min(8, cpus().length));
-        const whisper = runProcess(whisperExe(dir), buildWhisperArgs({ model, wav, outBase, gpu: this.deps.gpu(), threads }), {
+        const whisper = runProcess(whisperExe(dir), buildWhisperArgs({ model, wav, outBase, gpu: this.deps.gpu(), threads,
+          vadModel: this.deps.vad?.() !== false && existsSync(join(dir, VAD_MODEL)) ? join(dir, VAD_MODEL) : null }), {
           cwd: dir,
           onStderrLine: (line: string) => { const p = parseWhisperProgress(line); if (p !== null) onProgress(progress(p)); },
         });

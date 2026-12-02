@@ -2,7 +2,7 @@
 // Kjører på Linux her og på Windows i GitHub Actions. Mappenavnet har æøå med vilje.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { BinaryManager } from '../src/main/services/BinaryManager';
 import { DownloadRunner, fetchUrlInfo, type DownloaderDeps } from '../src/main/services/DownloaderService';
 import { CutRunner } from '../src/main/services/ExportService';
 import { TvRunner } from '../src/main/services/TvService';
+import { translateMessage } from '../src/shared/i18n';
 import { SubtitleRunner } from '../src/main/services/SubtitleService';
 import { JobQueue } from '../src/main/services/JobQueue';
 import { JoinRunner } from '../src/main/services/JoinService';
@@ -448,6 +449,7 @@ test('undertekster: engelsk tale blir SRT ved siden av og legges inn i MP4 uten 
   await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25', '-i', join(process.cwd(), 'tests', 'fixtures', 'jfk.mp3'), '-shortest',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', video);
   const before = await probeMedia(bin.require('ffprobe'), video);
+  assert.ok(existsSync(join(process.cwd(), process.env.SNUTT_TEST_WHISPER!, 'ggml-silero-v6.2.0.bin')), 'stillhetsfilteret følger med og brukes');
   const runner = new SubtitleRunner({
     ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), whisperDir: () => join(process.cwd(), process.env.SNUTT_TEST_WHISPER!),
     modelDir: join(root, 'models'), tempRoot: join(root, 'tmp-subs'), model: () => 'tiny.en' as never, gpu: () => true, embed: () => true,
@@ -473,4 +475,27 @@ test('undertekster: engelsk tale blir SRT ved siden av og legges inn i MP4 uten 
   assert.equal(again.status, 'done', again.error ?? '');
   assert.ok(existsSync(join(dir, 'Tale.en.srt')));
   assert.equal((await probeMedia(bin.require('ffprobe'), video)).streams.filter((s) => s.type === 'subtitle').length, 1);
+});
+
+test('TV-vennlig beholder undertekster: tekstspor blir mov_text, og SRT-filer ved siden av følger med', async () => {
+  const dir = join(work, 'tv tekst');
+  mkdirSync(dir, { recursive: true });
+  const srt = join(dir, 'Serie.en.srt');
+  writeFileSync(srt, '1\n00:00:00,500 --> 00:00:02,000\nHello there\n\n2\n00:00:02,500 --> 00:00:04,000\nGeneral Kenobi\n');
+  writeFileSync(join(dir, 'Serie.srt'), '1\n00:00:00,500 --> 00:00:02,000\nHei\n');
+  const mkv = join(dir, 'Serie.mkv');
+  await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25', '-f', 'lavfi', '-i', 'sine', '-i', srt, '-t', '5',
+    '-map', '0', '-map', '1', '-map', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'ac3', '-c:s', 'srt', mkv);
+  const queue = new JobQueue(() => {});
+  queue.register('tv', new TvRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe') }));
+  queue.enqueue('tv', 'serie', { input: mkv });
+  const job = await waitFor(queue, (j) => ['done', 'failed'].includes(j.status));
+  assert.equal(job.status, 'done', job.error ?? '');
+  assert.match(job.note ?? '', /tvAudioOnly/, 'bare lyden kodes om');
+  assert.equal(translateMessage('en', job.note ?? ''), 'Only the audio was re-encoded to AAC. The video was copied without loss. Subtitles: 1 tracks from the file and 2 subtitle files came along.');
+  const out = await probeMedia(bin.require('ffprobe'), job.outputPath!);
+  assert.deepEqual(out.streams.map((s) => s.codec), ['h264', 'aac', 'mov_text']);
+  assert.ok(existsSync(join(dir, 'Serie (TV).srt')) && existsSync(join(dir, 'Serie (TV).en.srt')));
+  const text = await runProcess(bin.require('ffmpeg'), ['-loglevel', 'error', '-i', job.outputPath!, '-map', '0:s:0', '-f', 'srt', '-'], { keepOutput: true }).result;
+  assert.match(text.stdout, /General Kenobi/);
 });
