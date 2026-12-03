@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LANGUAGES, type Language, type TextKey } from '../../shared/i18n';
 import type { AudioFormat, InstallState, Quality, Settings, SubtitleStatus, ToolName, ToolStatus, TvQuality, VideoContainer, WhisperModel } from '../../shared/types';
-import { TV_QUALITIES } from '../../shared/types';
+import { SKINS, TV_QUALITIES, type Skin } from '../../shared/types';
 import { cleanError } from '../main';
 import { FolderRow } from './FolderRow';
 import { t, tm } from '../i18n';
@@ -50,6 +50,19 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
             {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </label>
+      </div>
+
+      <div className="section">
+        <h2>{t('set.skin')}</h2>
+        <div className="skins" role="radiogroup" aria-label={t('set.skin')}>
+          {SKINS.map((s) => (
+            <label key={s} className="skin-pick">
+              <input type="radio" name="skin" value={s} checked={settings.skin === s} onChange={() => save({ skin: s as Skin })} />
+              <span className={`skin-swatch sw-${s}`} aria-hidden="true" />
+              <span>{t(`skin.${s}` as TextKey)}</span>
+            </label>
+          ))}
+        </div>
       </div>
 
       <div className="section">

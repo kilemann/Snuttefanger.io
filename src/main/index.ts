@@ -51,7 +51,7 @@ app.whenReady().then(() => {
     downloadDir: join(app.getPath('videos'), 'Snuttefanger'), exportDir: '', quality: 'best', container: 'mp4', audioFormat: 'mp3',
     maxDownloads: 3, embedThumbnail: true, ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '',
     language: languageFromLocale(app.getLocale()), checkUpdates: true, dismissedVersion: '',
-    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better',
+    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark',
   });
   const binaries = new BinaryManager(join(data, 'bin'), () => settings.get(), (s: InstallState) => send('install', s));
   const queue = new JobQueue((jobs: Job[]) => send('jobs', jobs));

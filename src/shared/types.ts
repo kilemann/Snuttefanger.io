@@ -1,5 +1,9 @@
 import type { Language } from './i18n';
 
+/** Utseende. Mørk er standard. */
+export type Skin = 'dark' | 'light' | 'aurora' | 'cassette' | 'rainbow';
+export const SKINS: Skin[] = ['dark', 'light', 'aurora', 'cassette', 'rainbow'];
+
 /** Kvalitet når video kodes om til H.264. */
 export type TvQuality = 'fast' | 'better' | 'best';
 export const TV_QUALITIES: TvQuality[] = ['fast', 'better', 'best'];
@@ -206,6 +210,8 @@ export interface Settings {
   subsVad: boolean;
   /** Kvalitet for TV-vennlig MP4 når videoen kodes om. */
   tvQuality: TvQuality;
+  /** Utseende (skin). */
+  skin: Skin;
   /** Mappe for skjøtede filer. Tom betyr samme mappe som første fil. */
   joinDir: string;
 }

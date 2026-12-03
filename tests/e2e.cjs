@@ -259,6 +259,17 @@ const assert = require('node:assert/strict');
   assert.equal(await page.getByLabel('Model', { exact: true }).inputValue(), 'small.en');
   assert.equal(await page.getByLabel('Model', { exact: true }).locator('option').count(), 4);
   await page.screenshot({ path: join(shots, '18-undertekster.png') });
+
+  // Skins: hvert skin settes på hele appen og lagres. Bilder av Last ned og Klipp-stripen til kontroll.
+  for (const [label, id] of [['Light', 'light'], ['Northern lights', 'aurora'], ['Cassette', 'cassette'], ['Rainbow', 'rainbow'], ['Dark', 'dark']]) {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('.skin-pick').filter({ has: page.getByText(label, { exact: true }) }).click();
+    await page.waitForFunction((v) => document.documentElement.dataset.skin === v, id);
+    await page.getByRole('button', { name: 'Download', exact: true }).first().click();
+    await page.screenshot({ path: join(shots, `20-skin-${id}.png`) });
+    if (id === 'rainbow') { await page.getByRole('button', { name: 'Cut', exact: true }).click(); await page.screenshot({ path: join(shots, '21-skin-rainbow-klipp.png') }); }
+  }
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Simultaneous downloads').selectOption('2');
 
   // 1. Hurtig MP3: lim inn lenken, og lyden lastes ned som MP3 til sin egen mappe uten flere klikk

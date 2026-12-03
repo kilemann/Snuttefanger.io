@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isLanguage } from '../../shared/i18n';
-import type { Settings, TvQuality } from '../../shared/types';
-import { TV_QUALITIES } from '../../shared/types';
+import type { Settings, Skin, TvQuality } from '../../shared/types';
+import { SKINS, TV_QUALITIES } from '../../shared/types';
 import { isWhisperModel } from './SubtitleService';
 
 const QUALITIES = ['best', 2160, 1440, 1080, 720, 480];
@@ -38,6 +38,7 @@ export function sanitizeSettings(raw: Partial<Settings>, defaults: Settings): Se
     subsEmbed: typeof raw.subsEmbed === 'boolean' ? raw.subsEmbed : defaults.subsEmbed,
     subsVad: typeof raw.subsVad === 'boolean' ? raw.subsVad : defaults.subsVad,
     tvQuality: TV_QUALITIES.includes(raw.tvQuality as TvQuality) ? raw.tvQuality as TvQuality : defaults.tvQuality,
+    skin: SKINS.includes(raw.skin as Skin) ? raw.skin as Skin : defaults.skin,
   };
 }
 

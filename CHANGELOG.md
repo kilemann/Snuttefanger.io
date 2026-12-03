@@ -2,6 +2,17 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.18.0 (2026-12-03)
+
+### Added
+- Five skins under Settings, Appearance, with a small preview of each:
+  - **Dark:** as before, and still the default.
+  - **Light:** for daylight, with dark orange accents and high contrast.
+  - **Northern lights:** night blue with a green and violet glow at the top, and headings in a gradient.
+  - **Cassette:** brown and cream like an 80s cassette, with orange, mustard and rust, label stripes under the name, and headings in Consolas capitals.
+  - **Rainbow:** a fun skin like Rainbow in PLC SignalScope, with a pastel rainbow background, Comic Sans, hot pink accents, rainbow buttons, progress bars and film strip, rainbow headings, and emoji in the menu (🌈 🦄 💖 ⭐ 🦋 🌸).
+- All colours in the app are now theme variables, so every part follows the skin.
+
 ## 0.17.0 (2026-12-02)
 
 ### Added

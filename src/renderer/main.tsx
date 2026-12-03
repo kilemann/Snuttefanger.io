@@ -112,6 +112,7 @@ function App() {
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
   if (!settings) return null;
   setLanguage(settings.language);
+  document.documentElement.dataset.skin = settings.skin;
 
   return (
     <div className="app">
@@ -122,8 +123,8 @@ function App() {
           <button className="infobtn" aria-label={t('app.about')} title={t('app.about')} onClick={() => setInfoOpen(true)}>i</button>
         </div>
         {NAV.map((n) => (
-          <button key={n.id} aria-current={view === n.id ? 'page' : undefined} onClick={() => setView(n.id)}>
-            {t(n.label)}{n.id === 'queue' && active > 0 && <span className="count">{active}</span>}
+          <button key={n.id} data-nav={n.id} aria-current={view === n.id ? 'page' : undefined} onClick={() => setView(n.id)}>
+            <span className="nav-label">{t(n.label)}</span>{n.id === 'queue' && active > 0 && <span className="count">{active}</span>}
           </button>
         ))}
       </nav>

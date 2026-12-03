@@ -57,7 +57,7 @@ const CONTENT: Record<Language, Content> = {
         'Clips from MKV files do not keep the cover art.',
         'FLAC and WAV from websites do not sound better than the source.',
         'The app gets yt-dlp, FFmpeg and Deno itself under Settings. Update yt-dlp there if downloads stop working.',
-        'You can switch between English and Norwegian under Settings.',
+        'You can switch between English and Norwegian under Settings, and choose one of five skins under Appearance.',
         'Only download content you have the right to use.',
       ]],
       ['Keyboard shortcuts in the cutter', [
@@ -69,6 +69,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versions',
     versions: [
+      ['v0.18.0', 'Five skins under Settings: Dark, Light, Northern lights, Cassette and Rainbow.'],
       ['v0.17.0', 'Subtitles follow TV-friendly files. The queue tells what was re-encoded. Parts without speech are skipped when making subtitles (VAD).'],
       ['v0.16.0', 'Choose a folder in Convert, or drop one on a card. All files in the folder and its subfolders are added, and files that are done already are skipped.'],
       ['v0.15.0', 'Choice of quality for TV-friendly MP4 under Settings: Fast, Better (new default) or Best.'],
@@ -143,7 +144,7 @@ const CONTENT: Record<Language, Content> = {
         'Klipp fra MKV-filer får ikke med omslagsbildet.',
         'FLAC og WAV fra nettsteder gir ikke bedre lyd enn kilden.',
         'Appen henter yt-dlp, FFmpeg og Deno selv under Innstillinger. Oppdater yt-dlp der hvis nedlasting slutter å virke.',
-        'Du kan bytte mellom norsk og engelsk under Innstillinger.',
+        'Du kan bytte mellom norsk og engelsk under Innstillinger, og velge ett av fem skins under Utseende.',
         'Last bare ned innhold du har rett til å bruke.',
       ]],
       ['Hurtigtaster i klipperen', [
@@ -155,6 +156,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versjoner',
     versions: [
+      ['v0.18.0', 'Fem skins under Innstillinger: Mørk, Lys, Nordlys, Kassett og Rainbow.'],
       ['v0.17.0', 'Undertekster følger med TV-vennlige filer. Køen forteller hva som ble kodet om. Partier uten tale hoppes over ved teksting (VAD).'],
       ['v0.16.0', 'Velg en mappe i Konverter, eller slipp den på et kort. Alle filene i mappen og undermappene legges til, og filer som er gjort fra før, hoppes over.'],
       ['v0.15.0', 'Valg av kvalitet for TV-vennlig MP4 under Innstillinger: Rask, Bedre (ny standard) eller Best.'],

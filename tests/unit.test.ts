@@ -142,6 +142,8 @@ test('ugyldige innstillinger faller tilbake til standard', () => {
   const withTv = { ...d, tvQuality: 'better' } as Settings;
   assert.equal(sanitizeSettings({ tvQuality: 'ultra' as never }, withTv).tvQuality, 'better');
   assert.equal(sanitizeSettings({ tvQuality: 'best' }, withTv).tvQuality, 'best');
+  assert.equal(sanitizeSettings({ skin: 'rainbow' }, { ...withTv, skin: 'dark' }).skin, 'rainbow');
+  assert.equal(sanitizeSettings({ skin: 'neon' as never }, { ...withTv, skin: 'dark' }).skin, 'dark');
 });
 
 function fakeRunner() {
@@ -370,7 +372,7 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   assert.equal(sanitizeSettings({ checkUpdates: false, dismissedVersion: '0.7.1' }, d).checkUpdates, false);
   assert.equal(sanitizeSettings({ checkUpdates: 'nei' as never }, d).checkUpdates, true);
   // Oppgradering fra 0.8: de nye mappene arver mappene som gjaldt før.
-  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better' } as Settings;
+  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark' } as Settings;
   const old = sanitizeSettings({ downloadDir: '/mine', exportDir: '/klipp' }, fresh);
   assert.deepEqual([old.quickMp3Dir, old.cutDownloadDir, old.joinDir, old.cutDownloadMode], ['/mine', '/mine', '/klipp', 'video']);
   const neu = sanitizeSettings({}, fresh);
