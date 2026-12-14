@@ -2,6 +2,19 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.19.0 (2026-12-14)
+
+### Added
+- A Windows notification when the queue is done and the window is not in front, with how many jobs finished and failed. It can be turned off under Settings.
+- Shut down the PC when the queue is done: a choice at the top of Queue while jobs are running. Windows shows its own warning and waits one minute, and the app shows a button that cancels the shutdown.
+- Subtitles from the website when downloading video, saved as SRT next to the video with the same name. Under Settings: off, English and Norwegian made by people (default), or English also automatic from YouTube. Automatic Norwegian is machine translated and is not fetched. SponsorBlock cuts the subtitles together with the video. A subtitle that cannot be fetched only gives a warning, and the video is downloaded anyway.
+- Even out the volume (EBU R128, -16 LUFS, as in Join) when making files TV-friendly under Convert. The video is copied when it can be, and files that are already TV-friendly also get a TV version.
+- yt-dlp updates itself at startup when it is more than a week old, and downloads wait until the new one is in place. It can be turned off under Settings. Tools you have chosen yourself are not touched.
+
+### Changed
+- GitHub Actions use checkout 7, setup-node 7, cache 6 and upload-artifact 7, which run on Node 24. Node 20 is deprecated on the runners.
+- The build checks the SHA-256 of the Silero VAD model, in addition to fetching it from a fixed commit.
+
 ## 0.18.0 (2026-12-03)
 
 ### Added

@@ -499,3 +499,28 @@ test('TV-vennlig beholder undertekster: tekstspor blir mov_text, og SRT-filer ve
   const text = await runProcess(bin.require('ffmpeg'), ['-loglevel', 'error', '-i', job.outputPath!, '-map', '0:s:0', '-f', 'srt', '-'], { keepOutput: true }).result;
   assert.match(text.stdout, /General Kenobi/);
 });
+
+test('jevnt lydnivå: lav lyd i en TV-vennlig fil blir løftet til rundt -16 LUFS, og videoen kopieres', async () => {
+  const dir = join(work, 'lydnivå');
+  mkdirSync(dir, { recursive: true });
+  const quiet = join(dir, 'Stille.mp4');
+  await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=500,volume=0.02', '-t', '6',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', quiet);
+  const queue = new JobQueue(() => {});
+  queue.register('tv', new TvRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), normalize: () => true }));
+  queue.enqueue('tv', 'stille', { input: quiet });
+  const job = await waitFor(queue, (j) => ['done', 'failed'].includes(j.status));
+  assert.equal(job.status, 'done', job.error ?? '');
+  assert.equal(job.outputPath, join(dir, 'Stille (TV).mp4'), 'også en TV-vennlig fil får TV-versjon når lyden skal jevnes ut');
+  assert.equal(translateMessage('en', job.note ?? ''), 'Only the audio was re-encoded to AAC. The video was copied without loss. The volume was evened out.');
+  const measure = async (file: string) => {
+    const r = await runProcess(bin.require('ffmpeg'), ['-hide_banner', '-nostats', '-i', file, '-af', 'ebur128', '-f', 'null', '-'], { keepOutput: true }).result;
+    const m = [...r.stderr.matchAll(/I:\s+(-?[\d.]+) LUFS/g)].at(-1);
+    return Number(m?.[1]);
+  };
+  const before = await measure(quiet), after = await measure(job.outputPath!);
+  assert.ok(before < -30, `testfilen er lav: ${before}`);
+  assert.ok(Math.abs(after + 16) < 2.5, `etter utjevning: ${after} LUFS`);
+  const out = await probeMedia(bin.require('ffprobe'), job.outputPath!);
+  assert.deepEqual(out.streams.map((s) => s.codec), ['h264', 'aac']);
+});

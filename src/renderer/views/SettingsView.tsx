@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LANGUAGES, type Language, type TextKey } from '../../shared/i18n';
 import type { AudioFormat, InstallState, Quality, Settings, SubtitleStatus, ToolName, ToolStatus, TvQuality, VideoContainer, WhisperModel } from '../../shared/types';
-import { SKINS, TV_QUALITIES, type Skin } from '../../shared/types';
+import { SKINS, TV_QUALITIES, YT_SUBS, type Skin, type YtSubs } from '../../shared/types';
 import { cleanError } from '../main';
 import { FolderRow } from './FolderRow';
 import { t, tm } from '../i18n';
@@ -70,6 +70,14 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
         <label className="row small">
           <input type="checkbox" checked={settings.checkUpdates} onChange={(e) => save({ checkUpdates: e.target.checked })} />
           {t('set.checkUpdates')}
+        </label>
+        <label className="row small" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={settings.autoUpdateYtDlp} onChange={(e) => save({ autoUpdateYtDlp: e.target.checked })} />
+          {t('set.autoYtDlp')}
+        </label>
+        <label className="row small" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={settings.notifyDone} onChange={(e) => save({ notifyDone: e.target.checked })} />
+          {t('set.notifyDone')}
         </label>
       </div>
 
@@ -184,6 +192,17 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
           {t('set.sponsors')}
         </label>
         <p className="muted small" style={{ marginTop: 4 }}>{t('set.sponsorsNote')}</p>
+        <label className="field" style={{ maxWidth: 360, marginTop: 12 }}>{t('set.ytSubs')}
+          <select aria-label={t('set.ytSubs')} value={settings.ytSubs} onChange={(e) => save({ ytSubs: e.target.value as YtSubs })}>
+            {YT_SUBS.map((v) => <option key={v} value={v}>{t(`ytsubs.${v}` as TextKey)}</option>)}
+          </select>
+        </label>
+        <p className="muted small" style={{ marginTop: 4 }}>{t('set.ytSubsNote')}</p>
+        <label className="row small" style={{ marginTop: 12 }}>
+          <input type="checkbox" checked={settings.tvNormalize} onChange={(e) => save({ tvNormalize: e.target.checked })} />
+          {t('set.tvNormalize')}
+        </label>
+        <p className="muted small" style={{ marginTop: 4 }}>{t('set.tvNormalizeNote')}</p>
       </div>
     </div>
   );

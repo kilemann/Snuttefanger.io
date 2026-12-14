@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isLanguage } from '../../shared/i18n';
-import type { Settings, Skin, TvQuality } from '../../shared/types';
-import { SKINS, TV_QUALITIES } from '../../shared/types';
+import type { Settings, Skin, TvQuality, YtSubs } from '../../shared/types';
+import { SKINS, TV_QUALITIES, YT_SUBS } from '../../shared/types';
 import { isWhisperModel } from './SubtitleService';
 
 const QUALITIES = ['best', 2160, 1440, 1080, 720, 480];
@@ -39,6 +39,10 @@ export function sanitizeSettings(raw: Partial<Settings>, defaults: Settings): Se
     subsVad: typeof raw.subsVad === 'boolean' ? raw.subsVad : defaults.subsVad,
     tvQuality: TV_QUALITIES.includes(raw.tvQuality as TvQuality) ? raw.tvQuality as TvQuality : defaults.tvQuality,
     skin: SKINS.includes(raw.skin as Skin) ? raw.skin as Skin : defaults.skin,
+    notifyDone: typeof raw.notifyDone === 'boolean' ? raw.notifyDone : defaults.notifyDone,
+    autoUpdateYtDlp: typeof raw.autoUpdateYtDlp === 'boolean' ? raw.autoUpdateYtDlp : defaults.autoUpdateYtDlp,
+    ytSubs: YT_SUBS.includes(raw.ytSubs as YtSubs) ? raw.ytSubs as YtSubs : defaults.ytSubs,
+    tvNormalize: typeof raw.tvNormalize === 'boolean' ? raw.tvNormalize : defaults.tvNormalize,
   };
 }
 

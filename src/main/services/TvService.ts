@@ -23,6 +23,16 @@ export interface TvPlan {
   deinterlace?: boolean;
   /** Undertekstspor med tekst. De gjøres om til MPEG-4 Timed Text. Bildeundertekster (DVD, Blu-ray) kan ikke det, og hoppes over. */
   subtitleIndexes?: number[];
+  /** Jevnt lydnivå (EBU R128). Krever at lyden kodes om. */
+  normalize?: boolean;
+}
+
+/** Samme mål som Skjøt: -16 LUFS, toppnivå -1,5 dBTP. loudnorm gir 192 kHz, så lyden samples ned til 48 kHz igjen. */
+export const LOUDNORM = 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000';
+
+/** Med jevnt lydnivå kodes lyden alltid om, også når den allerede er AAC. */
+export function withNormalize(plan: TvPlan, on: boolean): TvPlan {
+  return on && plan.audioIndex !== undefined ? { ...plan, encodeAudio: true, normalize: true } : plan;
 }
 
 /** Undertekster som er tekst og kan bli mov_text i MP4. */
@@ -96,6 +106,7 @@ export function buildTvArgs(input: string, output: string, plan: TvPlan, range?:
     ...(range ? [] : (plan.subtitleIndexes ?? []).flatMap((i) => ['-map', `0:${i}`])),
     ...(plan.encodeVideo ? ['-filter:v:0', tvVideoFilter(plan), ...tvVideoEncode(quality)] : ['-c:v:0', 'copy']),
     ...(cover !== undefined ? ['-c:v:1', 'copy', '-disposition:v:1', 'attached_pic'] : []),
+    ...(plan.audioIndex !== undefined && plan.normalize ? ['-filter:a:0', LOUDNORM] : []),
     ...(plan.audioIndex === undefined ? [] : plan.encodeAudio ? TV_AUDIO_ENCODE : ['-c:a', 'copy']),
     ...(!range && plan.subtitleIndexes?.length ? ['-c:s', 'mov_text'] : []),
     '-map_metadata', '0', '-movflags', '+faststart', '-avoid_negative_ts', 'make_zero',
@@ -148,7 +159,7 @@ export function alreadyTvFriendly(path: string, plan: TvPlan): boolean {
   return tvReady(plan) && ['.mp4', '.m4v'].includes(extname(path).toLowerCase());
 }
 
-export interface TvDeps { ffmpeg(): string; ffprobe(): string; quality?(): TvQuality }
+export interface TvDeps { ffmpeg(): string; ffprobe(): string; quality?(): TvQuality; normalize?(): boolean }
 export interface TvRequest { input: string }
 
 export class TvRunner implements JobRunner<TvRequest> {
@@ -159,9 +170,12 @@ export class TvRunner implements JobRunner<TvRequest> {
     let stopCurrent = () => {};
     const done = (async () => {
       const source = await probeMedia(this.deps.ffprobe(), req.input);
-      const plan = tvPlan(source);
-      if (!plan) throw new Error(msg('err.noVideo'));
-      if (alreadyTvFriendly(req.input, plan)) return { outputPath: req.input, note: msg('note.tvAlready') };
+      const found = tvPlan(source);
+      if (!found) throw new Error(msg('err.noVideo'));
+      const normalize = this.deps.normalize?.() === true;
+      // Med jevnt lydnivå lages en TV-fil også av filer som ellers er TV-vennlige, så alle får samme lydnivå.
+      if (!normalize && alreadyTvFriendly(req.input, found)) return { outputPath: req.input, note: msg('note.tvAlready') };
+      const plan = withNormalize(found, normalize);
       if (stopRequested) throw new Error(msg('err.stopped'));
       const output = tvOutputPath(req.input);
       const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, output, plan, undefined, this.deps.quality?.()), {
@@ -177,7 +191,7 @@ export class TvRunner implements JobRunner<TvRequest> {
       if (r.code !== 0) { await rm(output, { force: true }); throw new Error(msg('err.tv', { detail: r.stderr.trim().split(/\r?\n/).at(-1) ?? '?' })); }
       const copied = await copySidecarSubtitles(req.input, output);
       const tracks = plan.subtitleIndexes?.length ?? 0;
-      const main = tvNote(plan);
+      const main = plan.normalize ? msg('note.tvNormalized', { main: tvNote(plan) }) : tvNote(plan);
       return { outputPath: output, note: tracks + copied > 0 ? msg('note.tvWithSubs', { main, subs: msg('note.tvSubs', { n: tracks, m: copied }) }) : main };
     })();
     return { done, stop: () => { stopRequested = true; stopCurrent(); } };

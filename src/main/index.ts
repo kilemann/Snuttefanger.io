@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -11,6 +11,9 @@ import { DownloadRunner, assertHttpUrl, fetchUrlInfo, type DownloaderDeps } from
 import { CutRunner, MAX_CLIPS, isAudioTarget, outputExtension, safeFileName, validateCut } from './services/ExportService';
 import { JobQueue } from './services/JobQueue';
 import { TvRunner } from './services/TvService';
+import { QueueWatch } from './services/QueueWatch';
+import { spawn } from 'node:child_process';
+import { ytDlpAgeDays } from '../shared/versions';
 import { MEDIA_EXTENSIONS, expandPaths } from './services/FolderScan';
 import { MODELS, SubtitleRunner, WHISPER_MODELS, isWhisperModel, whisperExe } from './services/SubtitleService';
 import { JoinRunner, MAX_JOIN, joinPlan, renderJoin, sanitizeEffects, type JoinDeps, type RenderControl } from './services/JoinService';
@@ -42,7 +45,13 @@ function createWindow(): void {
   win.on('closed', () => { win = null; });
 }
 
+/** Sekunder Windows venter før avslåing. Windows viser selv en advarsel, og «shutdown /a» avbryter. */
+const SHUTDOWN_DELAY = 60;
+/** yt-dlp oppdateres av seg selv når den er eldre enn dette. YouTube endres ofte. */
+const YTDLP_AUTO_DAYS = 7;
+
 app.whenReady().then(() => {
+  if (process.platform === 'win32') app.setAppUserModelId('io.github.kilemann.snuttefanger');
   const data = app.getPath('userData');
   const tempRoot = join(data, 'tmp');
   mkdirSync(data, { recursive: true });
@@ -51,10 +60,29 @@ app.whenReady().then(() => {
     downloadDir: join(app.getPath('videos'), 'Snuttefanger'), exportDir: '', quality: 'best', container: 'mp4', audioFormat: 'mp3',
     maxDownloads: 3, embedThumbnail: true, ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '',
     language: languageFromLocale(app.getLocale()), checkUpdates: true, dismissedVersion: '',
-    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark',
+    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark',
   });
   const binaries = new BinaryManager(join(data, 'bin'), () => settings.get(), (s: InstallState) => send('install', s));
-  const queue = new JobQueue((jobs: Job[]) => send('jobs', jobs));
+  // Varsel når køen er ferdig, og eventuelt avslåing av PC-en (bare Windows, med Windows' egen nedtelling som kan avbrytes).
+  let shutdownArmed = false;
+  const watch = new QueueWatch((summary) => {
+    const lang = settings.get().language;
+    if (settings.get().notifyDone && Notification.isSupported() && !win?.isFocused()) {
+      new Notification({
+        title: translate(lang, 'notify.title'),
+        body: translate(lang, summary.failed > 0 ? 'notify.bodyFailed' : 'notify.body', { done: summary.done, failed: summary.failed }),
+      }).show();
+    }
+    if (shutdownArmed) {
+      shutdownArmed = false;
+      if (process.platform === 'win32') {
+        spawn('shutdown', ['/s', '/t', String(SHUTDOWN_DELAY), '/c', translate(lang, 'shutdown.windows')], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+        send('shutdown', { pending: true, seconds: SHUTDOWN_DELAY });
+      }
+      send('shutdown-armed', false);
+    }
+  });
+  const queue = new JobQueue((jobs: Job[]) => { send('jobs', jobs); watch.update(jobs); });
   queue.setLimit('download', settings.get().maxDownloads);
 
   const deps: DownloaderDeps = {
@@ -63,6 +91,7 @@ app.whenReady().then(() => {
     tempRoot,
     embedThumbnail: () => settings.get().embedThumbnail,
     removeSponsors: () => settings.get().removeSponsors,
+    ytSubs: () => settings.get().ytSubs,
     tvQuality: () => settings.get().tvQuality,
   };
   queue.register('download', new DownloadRunner(deps));
@@ -87,7 +116,7 @@ app.whenReady().then(() => {
     available: whisperDir() !== null,
     models: WHISPER_MODELS.map((name) => ({ name, bytes: MODELS[name].bytes, downloaded: existsSync(subtitles.modelPath(name)) })),
   });
-  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), quality: () => settings.get().tvQuality }));
+  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), quality: () => settings.get().tvQuality, normalize: () => settings.get().tvNormalize }));
   queue.register('export', new CutRunner({
     ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), exportDir: () => settings.get().exportDir, language: () => settings.get().language,
     tvQuality: () => settings.get().tvQuality,
@@ -111,9 +140,27 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('tools:get', () => binaries.status());
   ipcMain.handle('tools:install', async () => { await binaries.install(); return binaries.status(); });
+  ipcMain.handle('shutdown:arm', (_e, on: unknown) => { shutdownArmed = on === true && process.platform === 'win32'; return shutdownArmed; });
+  ipcMain.handle('shutdown:armed', () => shutdownArmed);
+  ipcMain.handle('shutdown:cancel', () => {
+    if (process.platform === 'win32') spawn('shutdown', ['/a'], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+    send('shutdown', { pending: false, seconds: 0 });
+  });
   ipcMain.handle('tools:update-ytdlp', async () => { await binaries.install(['ytDlp' as ToolName]); return binaries.status(); });
-  ipcMain.handle('url:info', (_e, url: string, playlist?: boolean) => fetchUrlInfo(deps, url, playlist === true));
-  ipcMain.handle('download:start', (_e, req: DownloadRequest) => {
+  // yt-dlp oppdateres av seg selv ved oppstart når den er gammel. Nedlastinger venter til den nye er på plass.
+  let ytDlpUpdate: Promise<void> | null = null;
+  const autoUpdateYtDlp = async () => {
+    if (!settings.get().autoUpdateYtDlp) return;
+    const yt = (await binaries.status()).find((tool) => tool.name === 'ytDlp');
+    const age = yt?.source === 'managed' ? ytDlpAgeDays(yt.version) : null;
+    if (age === null || age < YTDLP_AUTO_DAYS) return;
+    try { await binaries.install(['ytDlp' as ToolName]); send('tools-changed', null); }
+    catch { /* Den gamle brukes videre, og varselet i Last ned står som før. */ }
+  };
+  ytDlpUpdate = autoUpdateYtDlp().finally(() => { ytDlpUpdate = null; });
+  ipcMain.handle('url:info', async (_e, url: string, playlist?: boolean) => { await ytDlpUpdate; return fetchUrlInfo(deps, url, playlist === true); });
+  ipcMain.handle('download:start', async (_e, req: DownloadRequest) => {
+    await ytDlpUpdate;
     const safe = { ...req, url: assertHttpUrl(req.url) };
     // Spilleliste: undermappe med listens navn og nummer foran filnavnet.
     const sub = typeof req.subfolder === 'string' ? safeFileName(req.subfolder) : '';

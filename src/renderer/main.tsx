@@ -53,6 +53,9 @@ function App() {
   // Hurtig nedlastinger som skal åpnes i Klipp når de er ferdige.
   const [openWhenDone, setOpenWhenDone] = useState<string[]>([]);
 
+  // Avslåing er satt i gang av Windows: vis det med en knapp som avbryter.
+  const [shutdownPending, setShutdownPending] = useState(false);
+  useEffect(() => api.onShutdown((s) => setShutdownPending(s.pending)), []);
   const refreshTools = async () => {
     const tools = await api.getTools();
     setToolsMissing(tools.some((tool) => tool.name !== 'deno' && !tool.version));
@@ -67,7 +70,10 @@ function App() {
     });
     void api.getJobs().then(setJobs);
     void refreshTools();
-    return api.onJobs(setJobs);
+    // yt-dlp kan bli oppdatert i bakgrunnen ved oppstart. Da forsvinner varselet om gammel versjon.
+    const offTools = api.onToolsChanged(() => { void refreshTools(); });
+    const offJobs = api.onJobs(setJobs);
+    return () => { offJobs(); offTools(); };
   }, []);
 
   useEffect(() => {
@@ -134,6 +140,12 @@ function App() {
             <div className="grow">{t('upd.new', { v: `v${update.latest}`, cur: `v${api.version}` })}</div>
             <button className="btn primary" onClick={() => api.openDownloadPage()}>{t('upd.download')}</button>
             <button className="btn" onClick={async () => setSettings(await api.saveSettings({ dismissedVersion: update.latest }))}>{t('upd.later')}</button>
+          </div>
+        )}
+        {shutdownPending && (
+          <div className="banner row" role="alert">
+            <div className="grow">{t('q.shutdownPending')}</div>
+            <button className="btn primary" onClick={() => api.cancelShutdown()}>{t('q.shutdownCancel')}</button>
           </div>
         )}
         {!toolsMissing && ytDlpAge !== null && ytDlpAge > YTDLP_MAX_AGE && view === 'download' && (

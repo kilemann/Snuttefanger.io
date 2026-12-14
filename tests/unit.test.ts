@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { assetsFor, parseChecksum } from '../src/main/services/BinaryManager';
-import { assertHttpUrl, buildDownloadArgs, buildInfoArgs, extractError, hasPlaylistParam, outputTemplate, parseInfoJson, parseProgressLine } from '../src/main/services/DownloaderService';
+import { assertHttpUrl, buildDownloadArgs, buildInfoArgs, extractError, hasPlaylistParam, outputTemplate, parseInfoJson, parseProgressLine, subtitleArgs } from '../src/main/services/DownloaderService';
 import { audioExtension, audioPlan, buildCoverArgs, buildCutArgs, isAudioTarget, cutOptions, outputExtension, parseOutTime, validateCut } from '../src/main/services/ExportService';
 import { JobQueue, type JobHandle } from '../src/main/services/JobQueue';
 import { parseProbe } from '../src/main/services/MediaProbeService';
@@ -15,7 +15,8 @@ import { cutOutputPath, safeFileName } from '../src/main/services/ExportService'
 import { buildJoinArgs, buildJoinGraph, concatList, hasEffects, joinPlan, outputLength, parseSilence, sanitizeEffects } from '../src/main/services/JoinService';
 import { PeakCollector } from '../src/main/services/WaveformService';
 import { snapToQuiet } from '../src/shared/waveform';
-import { alreadyTvFriendly, buildTvArgs, copySidecarSubtitles, tvNote, tvOutputPath, tvPlan, tvReady } from '../src/main/services/TvService';
+import { alreadyTvFriendly, buildTvArgs, copySidecarSubtitles, tvNote, tvOutputPath, tvPlan, tvReady, withNormalize } from '../src/main/services/TvService';
+import { QueueWatch } from '../src/main/services/QueueWatch';
 import { NO_EFFECTS } from '../src/shared/types';
 import { alreadyDone, expandPaths, isTvOutput, listMedia } from '../src/main/services/FolderScan';
 import { buildAudioArgs, buildEmbedArgs, buildWhisperArgs, countCues, embedCodec, isWhisperModel, parseWhisperProgress, srtPathFor } from '../src/main/services/SubtitleService';
@@ -144,6 +145,11 @@ test('ugyldige innstillinger faller tilbake til standard', () => {
   assert.equal(sanitizeSettings({ tvQuality: 'best' }, withTv).tvQuality, 'best');
   assert.equal(sanitizeSettings({ skin: 'rainbow' }, { ...withTv, skin: 'dark' }).skin, 'rainbow');
   assert.equal(sanitizeSettings({ skin: 'neon' as never }, { ...withTv, skin: 'dark' }).skin, 'dark');
+  const all = { ...withTv, skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false } as Settings;
+  const fresh2 = sanitizeSettings({}, all);
+  assert.deepEqual([fresh2.notifyDone, fresh2.autoUpdateYtDlp, fresh2.ytSubs, fresh2.tvNormalize], [true, true, 'real', false]);
+  assert.equal(sanitizeSettings({ ytSubs: 'alle' as never }, all).ytSubs, 'real');
+  assert.equal(sanitizeSettings({ tvNormalize: true, ytSubs: 'auto' }, all).ytSubs, 'auto');
 });
 
 function fakeRunner() {
@@ -372,7 +378,7 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   assert.equal(sanitizeSettings({ checkUpdates: false, dismissedVersion: '0.7.1' }, d).checkUpdates, false);
   assert.equal(sanitizeSettings({ checkUpdates: 'nei' as never }, d).checkUpdates, true);
   // Oppgradering fra 0.8: de nye mappene arver mappene som gjaldt før.
-  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark' } as Settings;
+  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false } as Settings;
   const old = sanitizeSettings({ downloadDir: '/mine', exportDir: '/klipp' }, fresh);
   assert.deepEqual([old.quickMp3Dir, old.cutDownloadDir, old.joinDir, old.cutDownloadMode], ['/mine', '/mine', '/klipp', 'video']);
   const neu = sanitizeSettings({}, fresh);
@@ -539,4 +545,51 @@ test('TV-vennlig: undertekster blir med, og køen sier hva som ble gjort', async
   const w = buildWhisperArgs({ model: 'm', wav: 'w', outBase: 'o', gpu: true, threads: 4, vadModel: '/w/ggml-silero-v6.2.0.bin' });
   assert.deepEqual(w.slice(w.indexOf('--vad'), w.indexOf('--vad') + 3), ['--vad', '-vm', '/w/ggml-silero-v6.2.0.bin']);
   assert.ok(!buildWhisperArgs({ model: 'm', wav: 'w', outBase: 'o', gpu: true, threads: 4, vadModel: null }).includes('--vad'));
+});
+
+test('køvakt: sier fra én gang når køen blir tom, med antall ferdige og feilede', () => {
+  const seen: { done: number; failed: number }[] = [];
+  const w = new QueueWatch((s) => seen.push(s));
+  const job = (id: string, status: Job['status']) => ({ id, kind: 'tv', title: id, status, progress: { percent: null, speedBps: null, etaSeconds: null, totalBytes: null }, createdAt: 0 }) as Job;
+  w.update([job('gammel', 'done')]);
+  assert.equal(seen.length, 0, 'ferdige jobber fra før gir ikke varsel');
+  w.update([job('a', 'running'), job('b', 'queued'), job('gammel', 'done')]);
+  w.update([job('a', 'done'), job('b', 'running'), job('gammel', 'done')]);
+  assert.equal(seen.length, 0);
+  w.update([job('a', 'done'), job('b', 'failed'), job('gammel', 'done')]);
+  assert.deepEqual(seen, [{ done: 1, failed: 1 }]);
+  w.update([job('a', 'done'), job('b', 'failed'), job('gammel', 'done')]);
+  assert.equal(seen.length, 1, 'bare én gang');
+  w.update([job('c', 'running')]);
+  w.update([job('c', 'canceled')]);
+  assert.equal(seen.length, 1, 'avbrutte jobber alene gir ikke varsel');
+  w.update([job('d', 'running')]);
+  w.update([job('d', 'paused')]);
+  assert.equal(seen.length, 1, 'pausede jobber er ikke ferdige');
+});
+
+test('undertekster fra YouTube og jevnt lydnivå i TV-filer', () => {
+  assert.deepEqual(subtitleArgs('off'), []);
+  const real = subtitleArgs('real');
+  assert.equal(real[real.indexOf('--sub-langs') + 1], 'en,en-GB,en-US,no,nb,nn');
+  assert.ok(!real.includes('--write-auto-subs') && real.includes('--ignore-errors') && real[real.indexOf('--convert-subs') + 1] === 'srt');
+  const auto = subtitleArgs('auto');
+  assert.ok(auto.includes('--write-auto-subs'));
+  assert.equal(auto[auto.indexOf('--sub-langs') + 1], 'en,en-GB,en-US', 'automatiske norske er maskinoversatt og tas ikke med');
+  const tools = { ffmpeg: '/x/ffmpeg', deno: null };
+  const req: DownloadRequest = { url: 'https://a.no/v', title: 't', mode: 'video', quality: 'best', container: 'mp4', audioFormat: 'mp3', destination: '/d' };
+  assert.ok(buildDownloadArgs(req, tools, '/t', { embedThumbnail: false, removeSponsors: false, ytSubs: 'real' }).includes('--write-subs'));
+  assert.ok(!buildDownloadArgs({ ...req, mode: 'audio' }, tools, '/t', { embedThumbnail: false, removeSponsors: false, ytSubs: 'real' }).includes('--write-subs'), 'ikke for bare lyd');
+
+  const probe = (streams: object[]) => parseProbe(JSON.stringify({ format: { duration: '10' }, streams }), '/a/x.mp4', 1);
+  const ready = tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }]))!;
+  const norm = withNormalize(ready, true);
+  assert.deepEqual([norm.encodeAudio, norm.normalize, norm.encodeVideo], [true, true, false], 'AAC kodes om, video kopieres');
+  const a = buildTvArgs('/a/x.mp4', '/a/y.mp4', norm);
+  assert.equal(a[a.indexOf('-filter:a:0') + 1], 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000');
+  assert.equal(a[a.indexOf('-c:a') + 1], 'aac');
+  assert.equal(withNormalize(ready, false), ready);
+  assert.ok(!buildTvArgs('/a/x.mp4', '/a/y.mp4', ready).includes('-filter:a:0'));
+  const silent = tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }]))!;
+  assert.equal(withNormalize(silent, true).normalize, undefined, 'uten lyd er det ingenting å jevne ut');
 });

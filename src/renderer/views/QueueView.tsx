@@ -1,4 +1,5 @@
 import type { TextKey } from '../../shared/i18n';
+import { useEffect, useState } from 'react';
 import type { Job } from '../../shared/types';
 import { formatBytes, formatEta } from '../format';
 import { t, tm } from '../i18n';
@@ -22,9 +23,21 @@ function detail(job: Job): string {
 const AUDIO_EXT = /\.(mp3|m4a|opus|ogg|flac|wav|aac|mka)$/i;
 
 export function QueueView({ jobs, onOpen, onAddToJoin, joinPaths }: { jobs: Job[]; onOpen(path: string): void; onAddToJoin(path: string): void; joinPaths: string[] }) {
+  const [shutdown, setShutdown] = useState(false);
+  useEffect(() => {
+    void api.isShutdownArmed().then(setShutdown);
+    return api.onShutdownArmed(setShutdown);
+  }, []);
+  const active = jobs.some((j) => j.status === 'running' || j.status === 'queued');
   return (
     <div className="narrow">
       <h1>{t('q.title')}</h1>
+      {(active || shutdown) && (
+        <label className="row small" style={{ marginBottom: 12 }}>
+          <input type="checkbox" checked={shutdown} onChange={async (e) => setShutdown(await api.armShutdown(e.target.checked))} />
+          {t('q.shutdown')}
+        </label>
+      )}
       {jobs.length === 0 && <p className="muted">{t('q.empty')}</p>}
       {jobs.map((job) => (
         <div className="job" key={job.id} data-status={job.status}>

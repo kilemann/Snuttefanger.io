@@ -25,6 +25,8 @@ const api: SnuttApi = {
   getJobs: call('jobs:get'), pauseJob: call('job:pause'), resumeJob: call('job:resume'),
   cancelJob: call('job:cancel'), retryJob: call('job:retry'), removeJob: call('job:remove'),
   showInFolder: call('shell:show'),
+  armShutdown: call('shutdown:arm'), isShutdownArmed: call('shutdown:armed'), cancelShutdown: call('shutdown:cancel'),
+  onShutdown: (l) => listen('shutdown', l), onShutdownArmed: (l) => listen('shutdown-armed', l), onToolsChanged: (l) => listen('tools-changed', () => l()),
   onJobs: (l) => listen('jobs', l), onInstall: (l) => listen('install', l), onPreview: (l) => listen('preview', l),
   checkUpdate: call('update:check'), openDownloadPage: call('update:open'),
 };

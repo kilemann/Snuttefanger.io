@@ -1,7 +1,7 @@
 import { msg } from '../../shared/i18n';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { DownloadRequest, Job, JobProgress, PlaylistEntry, TvQuality, UrlInfo } from '../../shared/types';
+import type { DownloadRequest, Job, JobProgress, PlaylistEntry, TvQuality, UrlInfo, YtSubs } from '../../shared/types';
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
@@ -39,7 +39,21 @@ export function outputTemplate(req: DownloadRequest): string {
   return `${String(n).padStart(width, '0')} - %(title).150B.%(ext)s`;
 }
 
-export interface DownloadOptions { embedThumbnail: boolean; removeSponsors: boolean }
+export interface DownloadOptions { embedThumbnail: boolean; removeSponsors: boolean; ytSubs?: YtSubs }
+
+/**
+ * Undertekster fra nettstedet, lagret som SRT ved siden av videoen med samme navn («Tittel.en.srt»).
+ * Ekte: engelske og norske som noen har laget. Automatiske: også YouTubes egne engelske. Bare engelsk, for automatiske
+ * norske er maskinoversatt. SponsorBlock klipper SRT-filene likt med videoen (ModifyChaptersPP i yt-dlp).
+ * --ignore-errors gjør at en undertekst som ikke kan hentes (for eksempel HTTP 429), bare blir en advarsel
+ * i stedet for å stoppe hele nedlastingen. Andre feil gir fortsatt feilkode og ERROR-linje.
+ */
+export function subtitleArgs(mode: YtSubs | undefined): string[] {
+  if (!mode || mode === 'off') return [];
+  return mode === 'auto'
+    ? ['--write-subs', '--write-auto-subs', '--sub-langs', 'en,en-GB,en-US', '--sub-format', 'srt/vtt/best', '--convert-subs', 'srt', '--ignore-errors']
+    : ['--write-subs', '--sub-langs', 'en,en-GB,en-US,no,nb,nn', '--sub-format', 'srt/vtt/best', '--convert-subs', 'srt', '--ignore-errors'];
+}
 
 export function buildDownloadArgs(req: DownloadRequest, tools: ToolPaths, tempDir: string, options: DownloadOptions): string[] {
   const { embedThumbnail } = options;
@@ -66,6 +80,7 @@ export function buildDownloadArgs(req: DownloadRequest, tools: ToolPaths, tempDi
     const sort = req.container === 'mp4' ? ['vcodec:h264', res, 'acodec:aac'] : [res];
     if (sort.some(Boolean)) args.push('-S', sort.filter(Boolean).join(','));
     if (embedThumbnail) args.push('--embed-thumbnail');
+    args.push(...subtitleArgs(options.ytSubs));
   }
   args.push('--', req.url);
   return args;
@@ -139,6 +154,7 @@ export interface DownloaderDeps {
   embedThumbnail(): boolean;
   removeSponsors?(): boolean;
   tvQuality?(): TvQuality;
+  ytSubs?(): YtSubs;
 }
 
 export async function fetchUrlInfo(deps: DownloaderDeps, url: string, playlist = false): Promise<UrlInfo> {
@@ -156,7 +172,7 @@ export class DownloadRunner implements JobRunner<DownloadRequest> {
 
   start(req: DownloadRequest, job: Readonly<Job>, onProgress: (p: JobProgress) => void, onTitle?: (title: string) => void): JobHandle {
     const tempDir = this.tempDir(job);
-    const args = buildDownloadArgs(req, this.deps.tools(), tempDir, { embedThumbnail: this.deps.embedThumbnail(), removeSponsors: this.deps.removeSponsors?.() ?? false });
+    const args = buildDownloadArgs(req, this.deps.tools(), tempDir, { embedThumbnail: this.deps.embedThumbnail(), removeSponsors: this.deps.removeSponsors?.() ?? false, ytSubs: this.deps.ytSubs?.() });
     let outputPath: string | undefined;
     const proc = runProcess(this.deps.ytDlp(), args, {
       onStdoutLine: (line) => {

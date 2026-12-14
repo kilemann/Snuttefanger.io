@@ -259,6 +259,11 @@ const assert = require('node:assert/strict');
   assert.equal(await page.getByLabel('Model', { exact: true }).inputValue(), 'small.en');
   assert.equal(await page.getByLabel('Model', { exact: true }).locator('option').count(), 4);
   await page.screenshot({ path: join(shots, '18-undertekster.png') });
+  // Nye valg i 0.19.0, med standardverdiene
+  assert.equal(await page.getByLabel('Subtitles from the website').inputValue(), 'real');
+  assert.equal(await page.getByLabel('Update yt-dlp automatically when it is more than a week old').isChecked(), true);
+  assert.equal(await page.getByLabel('Show a Windows notification when the queue is done').isChecked(), true);
+  assert.equal(await page.getByLabel('Even out the volume (EBU R128) when making files TV-friendly').isChecked(), false);
 
   // Skins: hvert skin settes på hele appen og lagres. Bilder av Last ned og Klipp-stripen til kontroll.
   for (const [label, id] of [['Light', 'light'], ['Northern lights', 'aurora'], ['Cassette', 'cassette'], ['Rainbow', 'rainbow'], ['Dark', 'dark']]) {

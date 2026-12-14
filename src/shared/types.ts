@@ -1,5 +1,9 @@
 import type { Language } from './i18n';
 
+/** Undertekster fra YouTube og andre nettsteder ved nedlasting. */
+export type YtSubs = 'off' | 'real' | 'auto';
+export const YT_SUBS: YtSubs[] = ['off', 'real', 'auto'];
+
 /** Utseende. Mørk er standard. */
 export type Skin = 'dark' | 'light' | 'aurora' | 'cassette' | 'rainbow';
 export const SKINS: Skin[] = ['dark', 'light', 'aurora', 'cassette', 'rainbow'];
@@ -212,6 +216,14 @@ export interface Settings {
   tvQuality: TvQuality;
   /** Utseende (skin). */
   skin: Skin;
+  /** Windows-varsel når køen er ferdig og vinduet ikke er i fokus. */
+  notifyDone: boolean;
+  /** Oppdater yt-dlp ved oppstart når den er eldre enn en uke. */
+  autoUpdateYtDlp: boolean;
+  /** Undertekster fra nettstedet ved videonedlasting: av, ekte (engelsk og norsk), eller engelsk også automatiske. */
+  ytSubs: YtSubs;
+  /** Jevnt lydnivå (EBU R128) når filer gjøres TV-vennlige under Konverter. */
+  tvNormalize: boolean;
   /** Mappe for skjøtede filer. Tom betyr samme mappe som første fil. */
   joinDir: string;
 }
@@ -271,6 +283,14 @@ export interface SnuttApi {
   startSubtitles(paths: string[]): Promise<ConvertResult>;
   getSubtitleStatus(): Promise<SubtitleStatus>;
   deleteModel(name: WhisperModel): Promise<SubtitleStatus>;
+  /** Slå av PC-en når køen er ferdig (bare Windows). Gir om det ble slått på. */
+  armShutdown(on: boolean): Promise<boolean>;
+  isShutdownArmed(): Promise<boolean>;
+  cancelShutdown(): Promise<void>;
+  onShutdown(listener: (state: { pending: boolean; seconds: number }) => void): () => void;
+  onShutdownArmed(listener: (on: boolean) => void): () => void;
+  /** Verktøyene er endret i bakgrunnen, for eksempel når yt-dlp er oppdatert. */
+  onToolsChanged(listener: () => void): () => void;
   getJobs(): Promise<Job[]>;
   pauseJob(id: string): Promise<void>;
   resumeJob(id: string): Promise<void>;

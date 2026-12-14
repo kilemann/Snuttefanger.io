@@ -12,8 +12,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm install
@@ -23,7 +23,7 @@ jobs:
       # Med GGML_BACKEND_DL lastes Vulkan og CPU-variantene ved oppstart. Mangler Vulkan på PC-en, brukes prosessoren.
       - name: Hent bygget whisper.cpp fra hurtigbufferen
         id: whisper-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: whisper-bin
           key: whisper-v1.9.6-96ec4d98-vulkan-1.4.357.0-r1
@@ -69,9 +69,10 @@ jobs:
           if (-not (Test-Path $file)) {
             curl.exe -fsSL -o $file 'https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin'
           }
-          $size = (Get-Item $file).Length
-          if ($size -lt 800000 -or $size -gt 1000000) { throw "Uventet størrelse på VAD-modellen: $size" }
-          "VAD-modell: $size byte, SHA-256 $((Get-FileHash $file -Algorithm SHA256).Hash)"
+          # SHA-256 fra første nedlasting (bygget for 0.17.0). Stemmer den ikke, stopper bygget.
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash
+          if ($hash -ne '2AA269B785EEB53A82983A20501DDF7C1D9C48E33AB63A41391AC6C9F7FB6987') { Remove-Item $file; throw "Feil sjekksum for VAD-modellen: $hash" }
+          "VAD-modell: $((Get-Item $file).Length) byte, SHA-256 $hash"
       - name: Sjekk at whisper-cli starter
         shell: pwsh
         run: |
@@ -97,7 +98,7 @@ jobs:
           node tests/e2e-win.cjs $exe
       # Ingen kopi under Actions for bygg på main eller versjonstagg: installasjonsfil og ZIP ligger under Releases.
       # Andre bygg (manuell kjøring på annen gren) får en kopi i 3 dager.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
         with:
           retention-days: 3
@@ -107,7 +108,7 @@ jobs:
             release/Snuttefanger-*-win.zip
             release/*.png
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-lock
           path: package-lock.json
