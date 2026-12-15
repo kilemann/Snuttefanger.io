@@ -18,7 +18,7 @@ const CONTENT: Record<Language, Content> = {
         'MP4 is TV-friendly: H.264 video and AAC audio are chosen first. From YouTube this is usually at most 1080p. If the site has neither, the file is re-encoded after the download. Choose MKV for the highest quality.',
         'Paste a playlist under Custom download and select Get info, then choose which videos you want. They are saved in a subfolder named after the playlist, numbered as in the list. Is the link a video in a playlist, select Show the playlist.',
         'Sponsor segments are cut out of YouTube videos (SponsorBlock). Turn it off under Settings.',
-        'Subtitles from the website are saved as SRT next to the video, when the video has them. Choose which under Settings.',
+        'Subtitles from the website are saved as SRT next to the video, when the video has them. Choose for each download in the list next to the format. The default is set under Settings.',
         'Follow the download under Queue. There you can pause, resume or cancel.',
       ]],
       ['Cutting', [
@@ -72,6 +72,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versions',
     versions: [
+      ['v0.20.0', 'Choose subtitles for each video download, in Download to Cut and Custom download.'],
       ['v0.19.0', 'Notification when the queue is done, and shut down the PC afterwards. Subtitles from YouTube when downloading. Even volume in TV files. yt-dlp updates itself.'],
       ['v0.18.0', 'Five skins under Settings: Dark, Light, Northern lights, Cassette and Rainbow.'],
       ['v0.17.0', 'Subtitles follow TV-friendly files. The queue tells what was re-encoded. Parts without speech are skipped when making subtitles (VAD).'],
@@ -109,7 +110,7 @@ const CONTENT: Record<Language, Content> = {
         'MP4 er TV-vennlig: H.264-video og AAC-lyd velges først. Fra YouTube er det som regel maks 1080p. Har nettstedet ikke det, kodes filen om etter nedlastingen. Velg MKV for høyest kvalitet.',
         'Lim inn en spilleliste under Tilpasset nedlasting og velg Hent info, og velg så hvilke videoer du vil ha. De lagres i en undermappe med listens navn, nummerert som i listen. Er lenken en video i en spilleliste, velger du Vis spillelisten.',
         'Sponsorbiter klippes bort fra YouTube-videoer (SponsorBlock). Slå det av under Innstillinger.',
-        'Undertekster fra nettstedet lagres som SRT ved siden av videoen, når videoen har dem. Velg hvilke under Innstillinger.',
+        'Undertekster fra nettstedet lagres som SRT ved siden av videoen, når videoen har dem. Velg for hver nedlasting i listen ved siden av formatet. Standardvalget settes under Innstillinger.',
         'Følg nedlastingen under Kø. Der kan du pause, fortsette eller avbryte.',
       ]],
       ['Slik klipper du', [
@@ -163,6 +164,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versjoner',
     versions: [
+      ['v0.20.0', 'Velg undertekster for hver videonedlasting, i Last ned til Klipp og Tilpasset nedlasting.'],
       ['v0.19.0', 'Varsel når køen er ferdig, og slå av PC-en etterpå. Undertekster fra YouTube ved nedlasting. Jevnt lydnivå i TV-filer. yt-dlp oppdaterer seg selv.'],
       ['v0.18.0', 'Fem skins under Innstillinger: Mørk, Lys, Nordlys, Kassett og Rainbow.'],
       ['v0.17.0', 'Undertekster følger med TV-vennlige filer. Køen forteller hva som ble kodet om. Partier uten tale hoppes over ved teksting (VAD).'],

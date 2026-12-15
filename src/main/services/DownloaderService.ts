@@ -172,7 +172,7 @@ export class DownloadRunner implements JobRunner<DownloadRequest> {
 
   start(req: DownloadRequest, job: Readonly<Job>, onProgress: (p: JobProgress) => void, onTitle?: (title: string) => void): JobHandle {
     const tempDir = this.tempDir(job);
-    const args = buildDownloadArgs(req, this.deps.tools(), tempDir, { embedThumbnail: this.deps.embedThumbnail(), removeSponsors: this.deps.removeSponsors?.() ?? false, ytSubs: this.deps.ytSubs?.() });
+    const args = buildDownloadArgs(req, this.deps.tools(), tempDir, { embedThumbnail: this.deps.embedThumbnail(), removeSponsors: this.deps.removeSponsors?.() ?? false, ytSubs: req.ytSubs ?? this.deps.ytSubs?.() });
     let outputPath: string | undefined;
     const proc = runProcess(this.deps.ytDlp(), args, {
       onStdoutLine: (line) => {

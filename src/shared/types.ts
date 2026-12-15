@@ -63,6 +63,8 @@ export interface DownloadRequest {
   /** Spilleliste: plass i listen. Filen får nummeret foran, for eksempel «01 - ». */
   playlistIndex?: number;
   playlistCount?: number;
+  /** Undertekster for denne nedlastingen. Mangler den, gjelder innstillingen. */
+  ytSubs?: YtSubs;
 }
 
 export interface PlaylistEntry {

@@ -2,6 +2,11 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.20.0 (2026-12-15)
+
+### Added
+- Choose subtitles for each video download: a list next to the other choices in Download to Cut (when video is chosen) and in Custom download (Video and audio). It starts on the choice under Settings, and applies to the whole playlist when downloading one. Audio downloads never get subtitles.
+
 ## 0.19.0 (2026-12-14)
 
 ### Added

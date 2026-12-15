@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import type { AudioFormat, Quality, Settings, UrlInfo, VideoContainer } from '../../shared/types';
+import type { AudioFormat, Quality, Settings, UrlInfo, VideoContainer, YtSubs } from '../../shared/types';
+import { YT_SUBS } from '../../shared/types';
+import type { TextKey } from '../../shared/i18n';
 import { cleanError } from '../main';
 import { formatTime } from '../format';
 import { t } from '../i18n';
@@ -7,6 +9,15 @@ import { t } from '../i18n';
 const api = window.snutt;
 const QUALITIES: Exclude<Quality, 'best'>[] = [2160, 1440, 1080, 720, 480];
 const AUDIO: AudioFormat[] = ['mp3', 'm4a', 'opus', 'aac', 'flac', 'wav'];
+
+/** Undertekster fra nettstedet for denne nedlastingen. */
+function SubsSelect({ value, onChange }: { value: YtSubs; onChange(v: YtSubs): void }) {
+  return (
+    <select aria-label={t('dl.subsLabel')} title={t('set.ytSubsNote')} value={value} onChange={(e) => onChange(e.target.value as YtSubs)}>
+      {YT_SUBS.map((v) => <option key={v} value={v}>{t(`dl.subs.${v}` as TextKey)}</option>)}
+    </select>
+  );
+}
 
 /** Viser hvor filene lagres. Mappene endres under Innstillinger. */
 function SavedIn({ path, onGoSettings }: { path: string; onGoSettings(): void }) {
@@ -46,13 +57,15 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
   const [cutUrl, setCutUrl] = useState('');
   const [cutDone, setCutDone] = useState<string | null>(null);
   const [cutError, setCutError] = useState<string | null>(null);
+  // Undertekster velges for hver nedlasting. Valget starter på innstillingen og huskes ikke etterpå.
+  const [cutSubs, setCutSubs] = useState<YtSubs>(settings.ytSubs);
   const startCut = async () => {
     const link = cutUrl.trim();
     if (!link) return;
     setCutError(null);
     try {
       const id = await api.startDownload({
-        url: link, title: link, mode: settings.cutDownloadMode, quality: 'best', container: settings.container, audioFormat: 'mp3', destination: settings.cutDownloadDir,
+        url: link, title: link, mode: settings.cutDownloadMode, quality: 'best', container: settings.container, audioFormat: 'mp3', destination: settings.cutDownloadDir, ytSubs: cutSubs,
       });
       onOpenWhenDone(id);
       setCutUrl('');
@@ -69,6 +82,7 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
   const [quality, setQuality] = useState<Quality>(settings.quality);
   const [container, setContainer] = useState<VideoContainer>(settings.container);
   const [audioFormat, setAudioFormat] = useState<AudioFormat>(settings.audioFormat);
+  const [subs, setSubs] = useState<YtSubs>(settings.ytSubs);
 
   // Spilleliste: valgt etter plass i listen.
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -91,11 +105,11 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
         const total = list.entries.length;
         for (const n of [...picked].sort((a, b) => a - b)) {
           const e = list.entries[n];
-          await api.startDownload({ url: e.url, title: e.title, mode, quality, container, audioFormat, destination: settings.downloadDir,
+          await api.startDownload({ url: e.url, title: e.title, mode, quality, container, audioFormat, destination: settings.downloadDir, ytSubs: subs,
             subfolder: list.title, playlistIndex: n + 1, playlistCount: total });
         }
       } else {
-        await api.startDownload({ url, title: info?.title ?? url, mode, quality, container, audioFormat, destination: settings.downloadDir });
+        await api.startDownload({ url, title: info?.title ?? url, mode, quality, container, audioFormat, destination: settings.downloadDir, ytSubs: subs });
       }
       setUrl(''); setInfo(null);
       onQueued();
@@ -139,6 +153,7 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
             <option value="audio">MP3</option>
             <option value="video">{t('dl.quickVideo', { fmt: settings.container.toUpperCase() })}</option>
           </select>
+          {settings.cutDownloadMode === 'video' && <SubsSelect value={cutSubs} onChange={setCutSubs} />}
           <button className="btn primary" type="submit" disabled={!cutUrl.trim()}>{t('dl.cutStart')}</button>
         </form>
         {cutError && <p className="error small" role="alert" style={{ marginTop: 8 }}>{cutError}</p>}
@@ -173,6 +188,9 @@ export function DownloadView({ settings, onQueued, onSettings, onOpenWhenDone, o
               <select value={container} onChange={(e) => setContainer(e.target.value as VideoContainer)}>
                 <option value="mp4">{t('dl.mp4')}</option><option value="mkv">MKV</option>
               </select>
+            </label>
+            <label className="field">{t('set.ytSubs')}
+              <SubsSelect value={subs} onChange={setSubs} />
             </label>
           </>
         ) : (

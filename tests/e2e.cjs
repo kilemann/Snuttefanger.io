@@ -57,6 +57,13 @@ const assert = require('node:assert/strict');
   await page.getByRole('button', { name: 'Download', exact: true }).first().click();
   await page.locator('.dl-custom .folder-info code', { hasText: join(root, 'ned') }).waitFor();
   assert.equal(await page.locator('.dl-card').getByRole('button', { name: 'Choose folder' }).count(), 0, 'ingen mappevalg i Last ned');
+  // Undertekster velges for hver nedlasting: starter på innstillingen, og finnes bare for video
+  const customSubs = page.locator('.dl-custom').getByLabel('Subtitles', { exact: true });
+  assert.equal(await customSubs.inputValue(), 'real');
+  await customSubs.selectOption('off');
+  await page.getByLabel('Download type').selectOption('audio');
+  assert.equal(await customSubs.count(), 0, 'ikke for bare lyd');
+  await page.getByLabel('Download type').selectOption('video');
   await page.getByLabel('Web address').fill(url);
   await page.getByRole('button', { name: 'Get info' }).click();
   await page.locator('button.primary', { hasText: /^Download$/ }).waitFor({ timeout: 60000 });
@@ -301,6 +308,7 @@ const assert = require('node:assert/strict');
   // 2. Last ned til Klipp: lenke, velg video, trykk Last ned og klipp, og Klipp åpnes med filen
   await page.getByLabel('Link to download and cut').fill(`${url}?video`);
   await page.getByLabel('Download as').selectOption('video');
+  assert.equal(await page.locator('.dl-cut').getByLabel('Subtitles', { exact: true }).inputValue(), 'real');
   await page.screenshot({ path: join(shots, '15-hurtig-mp3.png') });
   await page.getByRole('button', { name: 'Download and cut' }).click();
   await page.waitForFunction(() => /\.mp4$/.test(document.querySelector('h1')?.textContent ?? ''), null, { timeout: 60000 });

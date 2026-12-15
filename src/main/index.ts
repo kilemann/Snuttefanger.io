@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { ClipProject, CutBatch, CutRequest, DownloadRequest, JoinRequest, PreviewResult, InstallState, ConvertResult, Job, Settings, SubtitleStatus, ToolName } from '../shared/types';
-import { CUT_MODES } from '../shared/types';
+import { CUT_MODES, YT_SUBS, type YtSubs } from '../shared/types';
 import { languageFromLocale, msg, translate } from '../shared/i18n';
 import { mediaSrc, registerMediaHandler, registerSchemePrivileges } from './protocol';
 import { BinaryManager } from './services/BinaryManager';
@@ -169,6 +169,7 @@ app.whenReady().then(() => {
     const index = Number(req.playlistIndex), total = Number(req.playlistCount);
     const okIndex = Number.isInteger(index) && index >= 1 && index <= 99999;
     safe.playlistIndex = okIndex ? index : undefined;
+    safe.ytSubs = YT_SUBS.includes(req.ytSubs as YtSubs) ? req.ytSubs : undefined;
     safe.playlistCount = okIndex && Number.isInteger(total) && total >= index && total <= 99999 ? total : undefined;
     binaries.require('ytDlp'); binaries.require('ffmpeg');
     return queue.enqueue('download', req.title || safe.url, safe);
