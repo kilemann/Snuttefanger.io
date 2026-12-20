@@ -18,7 +18,7 @@ import { snapToQuiet } from '../src/shared/waveform';
 import { alreadyTvFriendly, buildTvArgs, copySidecarSubtitles, tvNote, tvOutputPath, tvPlan, tvReady, withNormalize } from '../src/main/services/TvService';
 import { QueueWatch } from '../src/main/services/QueueWatch';
 import { NO_EFFECTS } from '../src/shared/types';
-import { alreadyDone, expandPaths, isTvOutput, listMedia } from '../src/main/services/FolderScan';
+import { alreadyDone, expandPaths, insideDir, isTvOutput, listMedia, tvTargetPath } from '../src/main/services/FolderScan';
 import { buildAudioArgs, buildEmbedArgs, buildWhisperArgs, countCues, embedCodec, isWhisperModel, parseWhisperProgress, srtPathFor } from '../src/main/services/SubtitleService';
 import { languageFromLocale, msg, translate, translateMessage } from '../src/shared/i18n';
 
@@ -145,7 +145,7 @@ test('ugyldige innstillinger faller tilbake til standard', () => {
   assert.equal(sanitizeSettings({ tvQuality: 'best' }, withTv).tvQuality, 'best');
   assert.equal(sanitizeSettings({ skin: 'rainbow' }, { ...withTv, skin: 'dark' }).skin, 'rainbow');
   assert.equal(sanitizeSettings({ skin: 'neon' as never }, { ...withTv, skin: 'dark' }).skin, 'dark');
-  const all = { ...withTv, skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false } as Settings;
+  const all = { ...withTv, skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix' } as Settings;
   const fresh2 = sanitizeSettings({}, all);
   assert.deepEqual([fresh2.notifyDone, fresh2.autoUpdateYtDlp, fresh2.ytSubs, fresh2.tvNormalize], [true, true, 'real', false]);
   assert.equal(sanitizeSettings({ ytSubs: 'alle' as never }, all).ytSubs, 'real');
@@ -378,7 +378,7 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   assert.equal(sanitizeSettings({ checkUpdates: false, dismissedVersion: '0.7.1' }, d).checkUpdates, false);
   assert.equal(sanitizeSettings({ checkUpdates: 'nei' as never }, d).checkUpdates, true);
   // Oppgradering fra 0.8: de nye mappene arver mappene som gjaldt før.
-  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false } as Settings;
+  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix' } as Settings;
   const old = sanitizeSettings({ downloadDir: '/mine', exportDir: '/klipp' }, fresh);
   assert.deepEqual([old.quickMp3Dir, old.cutDownloadDir, old.joinDir, old.cutDownloadMode], ['/mine', '/mine', '/klipp', 'video']);
   const neu = sanitizeSettings({}, fresh);
@@ -506,15 +506,15 @@ test('mapper i Konverter: undermapper tas med, og det som er gjort fra før hopp
   assert.ok((await listMedia(root, 'subs')).some((p) => p.endsWith('Lyd.mp3')), 'undertekster tar også lyd');
 
   const tv = await expandPaths([root], 'tv');
-  assert.deepEqual(tv.files.map((p) => basename(p)), ['Ep 2.mkv', 'Ep 10.mkv', 'Ep 3.avi']);
+  assert.deepEqual(tv.files.map((f) => basename(f.path)), ['Ep 2.mkv', 'Ep 10.mkv', 'Ep 3.avi']);
   assert.equal(tv.skipped, 2, 'TV-filen og originalen som har TV-versjon');
 
   const subs = await expandPaths([root], 'subs');
-  assert.deepEqual(subs.files.map((p) => basename(p)), ['Ep 10.mkv', 'Ep 3.avi', 'Lyd.mp3'], 'TV-versjonen med tekst og originalene med tekst eller TV-versjon hoppes over');
+  assert.deepEqual(subs.files.map((f) => basename(f.path)), ['Ep 10.mkv', 'Ep 3.avi', 'Lyd.mp3'], 'TV-versjonen med tekst og originalene med tekst eller TV-versjon hoppes over');
   assert.equal(subs.skipped, 3);
 
   const single = join(s1, 'Ep 1.mkv');
-  assert.deepEqual((await expandPaths([single, single], 'tv')).files, [single], 'valgte filer brukes som de er, uten dubletter');
+  assert.deepEqual((await expandPaths([single, single], 'tv')).files, [{ path: single }], 'valgte filer brukes som de er, uten dubletter');
   assert.ok(isTvOutput('/a/Film (TV) 2.mp4') && !isTvOutput('/a/Film (TV-serie).mp4'));
   assert.equal(alreadyDone('subs', join(s1, 'Ep 1 (TV).mp4')), true);
 });
@@ -592,4 +592,39 @@ test('undertekster fra YouTube og jevnt lydnivå i TV-filer', () => {
   assert.ok(!buildTvArgs('/a/x.mp4', '/a/y.mp4', ready).includes('-filter:a:0'));
   const silent = tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }]))!;
   assert.equal(withNormalize(silent, true).normalize, undefined, 'uten lyd er det ingenting å jevne ut');
+});
+
+test('TV-mappe og navn: egen mappe med undermapper, samme navn eller (TV), og ingenting overskrives', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'snutt-tvdir-'));
+  const src = join(root, 'Serie'), s1 = join(src, 'Sesong 1'), tvDir = join(root, 'TV');
+  mkdirSync(s1, { recursive: true });
+  const ep = join(s1, 'Ep 1.mkv'); writeFileSync(ep, '');
+  const mp4 = join(s1, 'Ep 2.mp4'); writeFileSync(mp4, '');
+  // Som før: ved siden av, med (TV)
+  assert.equal(tvTargetPath(ep), join(s1, 'Ep 1 (TV).mp4'));
+  // Samme navn ved siden av: MKV blir MP4, men en MP4-original ville blitt overskrevet, så den får (TV)
+  assert.equal(tvTargetPath(ep, { dir: '', naming: 'same' }), join(s1, 'Ep 1.mp4'));
+  assert.equal(tvTargetPath(mp4, { dir: '', naming: 'same' }), join(s1, 'Ep 2 (TV).mp4'));
+  // Egen mappe: undermappene under mappen som ble valgt, gjenskapes
+  const same = { dir: tvDir, naming: 'same' as const };
+  assert.equal(tvTargetPath(ep, same, src), join(tvDir, 'Sesong 1', 'Ep 1.mp4'));
+  assert.equal(tvTargetPath(mp4, same, src), join(tvDir, 'Sesong 1', 'Ep 2.mp4'));
+  assert.equal(tvTargetPath(ep, same), join(tvDir, 'Ep 1.mp4'), 'enkeltfiler havner rett i TV-mappen');
+  assert.equal(tvTargetPath(ep, { dir: tvDir, naming: 'suffix' }, src), join(tvDir, 'Sesong 1', 'Ep 1 (TV).mp4'));
+  // Kjøres mappen igjen, hoppes episoden med TV-fil over
+  mkdirSync(join(tvDir, 'Sesong 1'), { recursive: true });
+  writeFileSync(join(tvDir, 'Sesong 1', 'Ep 1.mp4'), '');
+  const again = await expandPaths([src], 'tv', same);
+  assert.deepEqual(again.files.map((f) => [basename(f.path), f.root]), [['Ep 2.mp4', src]]);
+  assert.equal(again.skipped, 1);
+  assert.equal(alreadyDone('tv', ep, same, src), true);
+  // TV-mappen inne i den valgte mappen gås ikke gjennom for TV, men for undertekster
+  const nested = { dir: join(src, 'TV'), naming: 'same' as const };
+  mkdirSync(join(src, 'TV'), { recursive: true });
+  writeFileSync(join(src, 'TV', 'Ferdig.mp4'), '');
+  assert.ok(!(await expandPaths([src], 'tv', nested)).files.some((f) => f.path.includes(join('TV', 'Ferdig.mp4'))));
+  assert.ok((await expandPaths([src], 'subs', nested)).files.some((f) => f.path.endsWith('Ferdig.mp4')));
+  assert.equal(insideDir(join(tvDir, 'a', 'b.mp4'), tvDir), true);
+  assert.equal(insideDir(join(root, 'TV-gammel', 'b.mp4'), tvDir), false);
+  assert.equal(insideDir(join(tvDir, 'b.mp4'), ''), false);
 });

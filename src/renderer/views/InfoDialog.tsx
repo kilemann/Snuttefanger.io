@@ -36,7 +36,7 @@ const CONTENT: Record<Language, Content> = {
         'The original file is never changed. Clips are saved next to it, or in the folder chosen under Settings.',
       ]],
       ['Convert', [
-        'Make files TV-friendly converts one or more videos at once. New files are saved next to them with (TV) in the name. Old formats such as WMV, MPG, VOB, MTS and 3GP work too, and interlaced video is deinterlaced.',
+        'Make files TV-friendly converts one or more videos at once. New files are saved next to them with (TV) in the name, or in the TV folder and with the name you choose under Settings. Old formats such as WMV, MPG, VOB, MTS and 3GP work too, and interlaced video is deinterlaced.',
         'Choose folder adds all files in a folder and its subfolders. Files that are done already are skipped, so you can run the same folder again later.',
         'Subtitles follow the TV file: text tracks inside the file are kept, and Film.srt is copied to Film (TV).srt. The queue tells what was re-encoded.',
         'Even out the volume under Settings gives all TV files the same volume.',
@@ -72,6 +72,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versions',
     versions: [
+      ['v0.21.0', 'Choose the folder for TV files under Settings, and whether they get (TV) after the name or the same name as the original.'],
       ['v0.20.0', 'Choose subtitles for each video download, in Download to Cut and Custom download.'],
       ['v0.19.0', 'Notification when the queue is done, and shut down the PC afterwards. Subtitles from YouTube when downloading. Even volume in TV files. yt-dlp updates itself.'],
       ['v0.18.0', 'Five skins under Settings: Dark, Light, Northern lights, Cassette and Rainbow.'],
@@ -128,7 +129,7 @@ const CONTENT: Record<Language, Content> = {
         'Originalfilen endres aldri. Klippene lagres ved siden av den, eller i mappen du har valgt under Innstillinger.',
       ]],
       ['Konverter', [
-        'Gjør filer TV-vennlige gjør om én eller flere videoer samtidig. Nye filer lagres ved siden av, med (TV) i navnet. Gamle formater som WMV, MPG, VOB, MTS og 3GP virker også, og linjeflettet video får fjernet linjeflettingen.',
+        'Gjør filer TV-vennlige gjør om én eller flere videoer samtidig. Nye filer lagres ved siden av, med (TV) i navnet, eller i TV-mappen og med navnet du velger under Innstillinger. Gamle formater som WMV, MPG, VOB, MTS og 3GP virker også, og linjeflettet video får fjernet linjeflettingen.',
         'Velg mappe legger til alle filene i en mappe og undermappene. Filer som er gjort fra før, hoppes over, så du kan kjøre samme mappe igjen senere.',
         'Undertekster følger med TV-filen: tekstspor inni filen beholdes, og Film.srt kopieres til Film (TV).srt. Køen forteller hva som ble kodet om.',
         'Jevn ut lydnivået under Innstillinger gir alle TV-filer samme lydnivå.',
@@ -164,6 +165,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versjoner',
     versions: [
+      ['v0.21.0', 'Velg mappe for TV-filer under Innstillinger, og om de får (TV) bak navnet eller samme navn som originalen.'],
       ['v0.20.0', 'Velg undertekster for hver videonedlasting, i Last ned til Klipp og Tilpasset nedlasting.'],
       ['v0.19.0', 'Varsel når køen er ferdig, og slå av PC-en etterpå. Undertekster fra YouTube ved nedlasting. Jevnt lydnivå i TV-filer. yt-dlp oppdaterer seg selv.'],
       ['v0.18.0', 'Fem skins under Innstillinger: Mørk, Lys, Nordlys, Kassett og Rainbow.'],

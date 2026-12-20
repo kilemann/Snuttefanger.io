@@ -1,7 +1,7 @@
 // TV-vennlig MP4: H.264-video (8 bit 4:2:0) og AAC-lyd. Det spilles av nesten alle TV-er, telefoner og nettlesere.
 // Samsungs spesifikasjon for 2021-TV-er viser for eksempel ikke VP9 i MP4, og det er det YouTube oftest gir.
 import { existsSync } from 'node:fs';
-import { copyFile, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { msg } from '../../shared/i18n';
 import type { Job, JobProgress, MediaInfo, TvQuality } from '../../shared/types';
@@ -9,6 +9,7 @@ import { parseOutTime } from './ExportService';
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
+import { SAME_PLACE, tvTargetPath, type TvTarget } from './FolderScan';
 
 export interface TvPlan {
   /** Strømmen som blir video i resultatet (aldri omslagsbildet). */
@@ -114,11 +115,15 @@ export function buildTvArgs(input: string, output: string, plan: TvPlan, range?:
   ];
 }
 
-/** «Film.webm» blir «Film (TV).mp4» i samme mappe. Finnes den, blir det «Film (TV) 2.mp4». */
-export function tvOutputPath(input: string): string {
-  const dir = dirname(input);
-  const base = `${basename(input, extname(input))} (TV)`;
-  let candidate = join(dir, `${base}.mp4`);
+/**
+ * «Film.webm» blir «Film (TV).mp4» ved siden av, eller «Film.mp4» / «Film (TV).mp4» i TV-mappen, etter innstillingene.
+ * Finnes filen, blir det «… 2.mp4», så ingenting overskrives.
+ */
+export function tvOutputPath(input: string, target: TvTarget = SAME_PLACE, root?: string): string {
+  const first = tvTargetPath(input, target, root);
+  const dir = dirname(first);
+  const base = basename(first, '.mp4');
+  let candidate = first;
   for (let n = 2; existsSync(candidate); n++) candidate = join(dir, `${base} ${n}.mp4`);
   return candidate;
 }
@@ -159,8 +164,9 @@ export function alreadyTvFriendly(path: string, plan: TvPlan): boolean {
   return tvReady(plan) && ['.mp4', '.m4v'].includes(extname(path).toLowerCase());
 }
 
-export interface TvDeps { ffmpeg(): string; ffprobe(): string; quality?(): TvQuality; normalize?(): boolean }
-export interface TvRequest { input: string }
+export interface TvDeps { ffmpeg(): string; ffprobe(): string; quality?(): TvQuality; normalize?(): boolean; target?(): TvTarget }
+/** root: mappen filen ble funnet i, når en mappe ble valgt. */
+export interface TvRequest { input: string; root?: string }
 
 export class TvRunner implements JobRunner<TvRequest> {
   constructor(private readonly deps: TvDeps) {}
@@ -174,10 +180,13 @@ export class TvRunner implements JobRunner<TvRequest> {
       if (!found) throw new Error(msg('err.noVideo'));
       const normalize = this.deps.normalize?.() === true;
       // Med jevnt lydnivå lages en TV-fil også av filer som ellers er TV-vennlige, så alle får samme lydnivå.
-      if (!normalize && alreadyTvFriendly(req.input, found)) return { outputPath: req.input, note: msg('note.tvAlready') };
+      const target = this.deps.target?.() ?? SAME_PLACE;
+      // Med egen TV-mappe kopieres også filer som allerede er TV-vennlige dit (raskt, uten omkoding), så mappen blir komplett.
+      if (!normalize && !target.dir && alreadyTvFriendly(req.input, found)) return { outputPath: req.input, note: msg('note.tvAlready') };
       const plan = withNormalize(found, normalize);
       if (stopRequested) throw new Error(msg('err.stopped'));
-      const output = tvOutputPath(req.input);
+      const output = tvOutputPath(req.input, target, req.root);
+      await mkdir(dirname(output), { recursive: true });
       const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, output, plan, undefined, this.deps.quality?.()), {
         onStdoutLine: (line) => {
           const t = parseOutTime(line);
@@ -191,7 +200,8 @@ export class TvRunner implements JobRunner<TvRequest> {
       if (r.code !== 0) { await rm(output, { force: true }); throw new Error(msg('err.tv', { detail: r.stderr.trim().split(/\r?\n/).at(-1) ?? '?' })); }
       const copied = await copySidecarSubtitles(req.input, output);
       const tracks = plan.subtitleIndexes?.length ?? 0;
-      const main = plan.normalize ? msg('note.tvNormalized', { main: tvNote(plan) }) : tvNote(plan);
+      const what = !plan.encodeVideo && !plan.encodeAudio && ['.mp4', '.m4v'].includes(extname(req.input).toLowerCase()) ? msg('note.tvCopied') : tvNote(plan);
+      const main = plan.normalize ? msg('note.tvNormalized', { main: what }) : what;
       return { outputPath: output, note: tracks + copied > 0 ? msg('note.tvWithSubs', { main, subs: msg('note.tvSubs', { n: tracks, m: copied }) }) : main };
     })();
     return { done, stop: () => { stopRequested = true; stopCurrent(); } };

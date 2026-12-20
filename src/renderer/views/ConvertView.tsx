@@ -19,6 +19,7 @@ export function ConvertView({ settings, onQueued, onGoSettings }: { settings: Se
       <Card id="tv" accent="cv-tv" title={t('conv.tvTitle')} desc={t('cut.tvManyTip')} button={t('conv.tvButton')}
         start={(paths) => api.startTv(paths)} onQueued={onQueued}>
         <p className="muted small folder-info">
+          {t('conv.tvWhere')} <code>{settings.tvDir || t('set.sameFolder')}</code>, {t(settings.tvNaming === 'same' ? 'conv.nameSame' : 'conv.nameSuffix')}.<br />
           {t('conv.quality')} <code>{t(`tvq.${settings.tvQuality}` as TextKey)}</code>.{' '}
           <button className="linkbtn" onClick={onGoSettings}>{t('dl.changeInSettings')}</button>
         </p>

@@ -14,7 +14,7 @@ import { TvRunner } from './services/TvService';
 import { QueueWatch } from './services/QueueWatch';
 import { spawn } from 'node:child_process';
 import { ytDlpAgeDays } from '../shared/versions';
-import { MEDIA_EXTENSIONS, expandPaths } from './services/FolderScan';
+import { MEDIA_EXTENSIONS, expandPaths, type TvTarget } from './services/FolderScan';
 import { MODELS, SubtitleRunner, WHISPER_MODELS, isWhisperModel, whisperExe } from './services/SubtitleService';
 import { JoinRunner, MAX_JOIN, joinPlan, renderJoin, sanitizeEffects, type JoinDeps, type RenderControl } from './services/JoinService';
 import { ProjectStore } from './services/ProjectStore';
@@ -60,7 +60,7 @@ app.whenReady().then(() => {
     downloadDir: join(app.getPath('videos'), 'Snuttefanger'), exportDir: '', quality: 'best', container: 'mp4', audioFormat: 'mp3',
     maxDownloads: 3, embedThumbnail: true, ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '',
     language: languageFromLocale(app.getLocale()), checkUpdates: true, dismissedVersion: '',
-    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark',
+    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix', whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark',
   });
   const binaries = new BinaryManager(join(data, 'bin'), () => settings.get(), (s: InstallState) => send('install', s));
   // Varsel når køen er ferdig, og eventuelt avslåing av PC-en (bare Windows, med Windows' egen nedtelling som kan avbrytes).
@@ -116,7 +116,8 @@ app.whenReady().then(() => {
     available: whisperDir() !== null,
     models: WHISPER_MODELS.map((name) => ({ name, bytes: MODELS[name].bytes, downloaded: existsSync(subtitles.modelPath(name)) })),
   });
-  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), quality: () => settings.get().tvQuality, normalize: () => settings.get().tvNormalize }));
+  const tvTarget = (): TvTarget => ({ dir: settings.get().tvDir, naming: settings.get().tvNaming });
+  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), quality: () => settings.get().tvQuality, normalize: () => settings.get().tvNormalize, target: tvTarget }));
   queue.register('export', new CutRunner({
     ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), exportDir: () => settings.get().exportDir, language: () => settings.get().language,
     tvQuality: () => settings.get().tvQuality,
@@ -192,16 +193,16 @@ app.whenReady().then(() => {
   ipcMain.handle('tv:start', async (_e, paths: string[]): Promise<ConvertResult> => {
     if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string' || !p)) throw new Error(msg('err.mode'));
     binaries.require('ffmpeg'); binaries.require('ffprobe');
-    const { files, skipped } = await expandPaths(paths, 'tv');
-    const ids = files.map((p) => queue.enqueue('tv', msg('job.tv', { title: basename(p) }), { input: p }));
+    const { files, skipped } = await expandPaths(paths, 'tv', tvTarget());
+    const ids = files.map((f) => queue.enqueue('tv', msg('job.tv', { title: basename(f.path) }), { input: f.path, root: f.root }));
     return { queued: ids.length, skipped };
   });
   ipcMain.handle('subs:start', async (_e, paths: string[]): Promise<ConvertResult> => {
     if (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string' || !p)) throw new Error(msg('err.mode'));
     if (!whisperDir()) throw new Error(msg('err.noWhisper'));
     binaries.require('ffmpeg'); binaries.require('ffprobe');
-    const { files, skipped } = await expandPaths(paths, 'subs');
-    const ids = files.map((p) => queue.enqueue('subs', msg('job.subs', { title: basename(p) }), { input: p }));
+    const { files, skipped } = await expandPaths(paths, 'subs', tvTarget());
+    const ids = files.map((f) => queue.enqueue('subs', msg('job.subs', { title: basename(f.path) }), { input: f.path }));
     return { queued: ids.length, skipped };
   });
   ipcMain.handle('subs:status', () => subtitleStatus());

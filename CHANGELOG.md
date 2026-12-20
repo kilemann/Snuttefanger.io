@@ -2,6 +2,15 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.21.0 (2026-12-20)
+
+### Added
+- TV files under Settings, Folders: next to the original as before, or a folder you choose. When you choose a whole folder in Convert, its subfolders are made again in the TV folder, so seasons stay apart. Subtitle files follow the TV file there.
+- Name of TV files: with (TV) after the name as before, or the same name as the original. If the original is an MP4 in the same folder, (TV) is added anyway, so the original is never overwritten. If the name is taken, the new file gets 2, 3 and so on.
+- With its own TV folder, files that are already TV-friendly are copied there without re-encoding, so the folder is complete.
+- Files that are done already are recognised in the TV folder too, and the TV folder itself is not gone through when making TV files, so TV files never become originals.
+- The Convert card shows where TV files are saved and what they are called.
+
 ## 0.20.0 (2026-12-15)
 
 ### Added

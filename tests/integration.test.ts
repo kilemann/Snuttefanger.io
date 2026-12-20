@@ -10,6 +10,7 @@ import { BinaryManager } from '../src/main/services/BinaryManager';
 import { DownloadRunner, fetchUrlInfo, type DownloaderDeps } from '../src/main/services/DownloaderService';
 import { CutRunner } from '../src/main/services/ExportService';
 import { TvRunner } from '../src/main/services/TvService';
+import { expandPaths } from '../src/main/services/FolderScan';
 import { translateMessage } from '../src/shared/i18n';
 import { SubtitleRunner } from '../src/main/services/SubtitleService';
 import { JobQueue } from '../src/main/services/JobQueue';
@@ -523,4 +524,28 @@ test('jevnt lydnivå: lav lyd i en TV-vennlig fil blir løftet til rundt -16 LUF
   assert.ok(Math.abs(after + 16) < 2.5, `etter utjevning: ${after} LUFS`);
   const out = await probeMedia(bin.require('ffprobe'), job.outputPath!);
   assert.deepEqual(out.streams.map((s) => s.codec), ['h264', 'aac']);
+});
+
+test('egen TV-mappe med samme navn: undermapper gjenskapes, TV-vennlige filer kopieres, og SRT følger med', async () => {
+  const src = join(work, 'serie kilde'), s1 = join(src, 'Sesong 1'), tvDir = join(work, 'TV-mappe æøå');
+  mkdirSync(s1, { recursive: true });
+  const webm = join(s1, 'Ep 1.webm');
+  await ffmpeg('-i', vp9File, '-c', 'copy', webm);
+  writeFileSync(join(s1, 'Ep 1.en.srt'), '1\\n00:00:00,500 --> 00:00:02,000\\nHello\\n');
+  const ready = join(s1, 'Ep 2.mp4');
+  await ffmpeg('-i', bigFile, '-t', '3', '-c', 'copy', ready);
+  const target = { dir: tvDir, naming: 'same' as const };
+  const queue = new JobQueue(() => {});
+  queue.register('tv', new TvRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), target: () => target, quality: () => 'fast' }));
+  const { files } = await expandPaths([src], 'tv', target);
+  for (const f of files) queue.enqueue('tv', f.path, { input: f.path, root: f.root });
+  await waitFor(queue, () => queue.list().every((j) => ['done', 'failed'].includes(j.status)));
+  for (const j of queue.list()) assert.equal(j.status, 'done', j.error ?? '');
+  assert.deepEqual(readdirSync(join(tvDir, 'Sesong 1')).sort(), ['Ep 1.en.srt', 'Ep 1.mp4', 'Ep 2.mp4']);
+  const copied = queue.list().find((j) => j.outputPath?.endsWith('Ep 2.mp4'))!;
+  assert.equal(translateMessage('en', copied.note ?? ''), 'Already TV-friendly, so it was copied without re-encoding.');
+  assert.deepEqual((await probeMedia(bin.require('ffprobe'), join(tvDir, 'Sesong 1', 'Ep 1.mp4'))).streams.map((s) => s.codec), ['h264', 'aac']);
+  assert.ok(existsSync(webm) && existsSync(ready), 'originalene røres ikke');
+  const again = await expandPaths([src], 'tv', target);
+  assert.deepEqual([again.files.length, again.skipped], [0, 2], 'kjøres mappen igjen, er alt gjort');
 });

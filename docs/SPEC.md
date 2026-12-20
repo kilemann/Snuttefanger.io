@@ -54,6 +54,7 @@ Planned: `WaveformService` in phase 3 and `HistoryService` in phase 4. The timel
 - **Subtitles from websites:** `--write-subs` (and `--write-auto-subs` for English only) with `--convert-subs srt` and `--ignore-errors`, so a failing subtitle (often HTTP 429) is a warning. yt-dlp's ModifyChaptersPP cuts SRT files along with SponsorBlock.
 - **Even volume:** `loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000` on the first audio track in Convert.
 - **yt-dlp auto update:** at startup when the managed yt-dlp is 7 days or older; info and downloads wait for it.
+- **TV folder and names:** `tvTargetPath` puts the TV file next to the original or in `tvDir`, keeping the subfolders below the chosen folder, with ` (TV)` or the same name (` (TV)` when that would be the original itself). The TV folder is excluded when scanning for TV work, and compliant MP4 files are copied there when a TV folder is set.
 - **Playlists:** Info is read with `--flat-playlist`, so only the list is fetched. Each selected video becomes its own download job with `--playlist-items 1`, saved in a subfolder named after the list with the list number first.
 - **SponsorBlock:** `--sponsorblock-remove sponsor` (YouTube only). The segment is cut without re-encoding.
 - **YouTube:** yt-dlp uses Deno as its JavaScript runtime.

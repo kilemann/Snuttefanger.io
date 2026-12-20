@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LANGUAGES, type Language, type TextKey } from '../../shared/i18n';
 import type { AudioFormat, InstallState, Quality, Settings, SubtitleStatus, ToolName, ToolStatus, TvQuality, VideoContainer, WhisperModel } from '../../shared/types';
-import { SKINS, TV_QUALITIES, YT_SUBS, type Skin, type YtSubs } from '../../shared/types';
+import { SKINS, TV_NAMINGS, TV_QUALITIES, YT_SUBS, type Skin, type TvNaming, type YtSubs } from '../../shared/types';
 import { cleanError } from '../main';
 import { FolderRow } from './FolderRow';
 import { t, tm } from '../i18n';
@@ -120,6 +120,13 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
         <FolderRow label={t('set.downloads')} value={settings.downloadDir} onChange={(d) => save({ downloadDir: d })} />
         <FolderRow label={t('set.clips')} value={settings.exportDir} emptyText={t('set.sameFolder')} resetText={t('set.useOriginal')} onChange={(d) => save({ exportDir: d })} />
         <FolderRow label={t('set.joinDir')} value={settings.joinDir} emptyText={t('set.sameAsFirst')} resetText={t('set.useFirst')} onChange={(d) => save({ joinDir: d })} />
+        <FolderRow label={t('set.tvDir')} value={settings.tvDir} emptyText={t('set.sameFolder')} resetText={t('set.useOriginal')} onChange={(d) => save({ tvDir: d })} />
+        <label className="field" style={{ maxWidth: 360, marginTop: 10 }}>{t('set.tvNaming')}
+          <select aria-label={t('set.tvNaming')} value={settings.tvNaming} onChange={(e) => save({ tvNaming: e.target.value as TvNaming })}>
+            {TV_NAMINGS.map((n) => <option key={n} value={n}>{t(`tvname.${n}` as TextKey)}</option>)}
+          </select>
+        </label>
+        <p className="muted small" style={{ marginTop: 4 }}>{t('set.tvNamingNote')}</p>
       </div>
 
       <div className="section">

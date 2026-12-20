@@ -4,6 +4,9 @@ import type { Language } from './i18n';
 export type YtSubs = 'off' | 'real' | 'auto';
 export const YT_SUBS: YtSubs[] = ['off', 'real', 'auto'];
 
+export type TvNaming = 'suffix' | 'same';
+export const TV_NAMINGS: TvNaming[] = ['suffix', 'same'];
+
 /** Utseende. Mørk er standard. */
 export type Skin = 'dark' | 'light' | 'aurora' | 'cassette' | 'rainbow';
 export const SKINS: Skin[] = ['dark', 'light', 'aurora', 'cassette', 'rainbow'];
@@ -226,6 +229,10 @@ export interface Settings {
   ytSubs: YtSubs;
   /** Jevnt lydnivå (EBU R128) når filer gjøres TV-vennlige under Konverter. */
   tvNormalize: boolean;
+  /** Mappe for TV-filer. Tom betyr samme mappe som originalen. */
+  tvDir: string;
+  /** Navn på TV-filer: « (TV)» bak navnet, eller samme navn som originalen. */
+  tvNaming: TvNaming;
   /** Mappe for skjøtede filer. Tom betyr samme mappe som første fil. */
   joinDir: string;
 }
