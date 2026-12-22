@@ -54,6 +54,7 @@ function App() {
   const [openWhenDone, setOpenWhenDone] = useState<string[]>([]);
 
   // Avslåing er satt i gang av Windows: vis det med en knapp som avbryter.
+  const [hideRestored, setHideRestored] = useState(false);
   const [shutdownPending, setShutdownPending] = useState(false);
   useEffect(() => api.onShutdown((s) => setShutdownPending(s.pending)), []);
   const refreshTools = async () => {
@@ -116,6 +117,7 @@ function App() {
   };
 
   const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
+  const restored = jobs.filter((j) => j.restored && j.status === 'paused').length;
   if (!settings) return null;
   setLanguage(settings.language);
   document.documentElement.dataset.skin = settings.skin;
@@ -140,6 +142,14 @@ function App() {
             <div className="grow">{t('upd.new', { v: `v${update.latest}`, cur: `v${api.version}` })}</div>
             <button className="btn primary" onClick={() => api.openDownloadPage()}>{t('upd.download')}</button>
             <button className="btn" onClick={async () => setSettings(await api.saveSettings({ dismissedVersion: update.latest }))}>{t('upd.later')}</button>
+          </div>
+        )}
+        {restored > 0 && !hideRestored && view !== 'queue' && (
+          <div className="banner row" role="status">
+            <div className="grow">{t('q.restored', { n: restored })}</div>
+            <button className="btn primary" onClick={() => { setView('queue'); void api.resumeAllJobs(); }}>{t('q.resume')}</button>
+            <button className="btn" onClick={() => setView('queue')}>{t('q.seeQueue')}</button>
+            <button className="btn" onClick={() => setHideRestored(true)}>{t('upd.later')}</button>
           </div>
         )}
         {shutdownPending && (

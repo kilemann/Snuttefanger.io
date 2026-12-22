@@ -2,7 +2,7 @@ import { msg, translate, type Language } from '../../shared/i18n';
 import { existsSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import type { AudioTarget, CutMode, CutRequest, Job, JobProgress, MediaInfo, TvQuality } from '../../shared/types';
+import type { AudioLang, AudioTarget, CutMode, CutRequest, Job, JobProgress, MediaInfo, TvQuality } from '../../shared/types';
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
@@ -141,7 +141,7 @@ export function parseOutTime(line: string): number | null {
   return m ? Number(m[1]) / 1e6 : null;
 }
 
-export interface ExportDeps { ffmpeg(): string; ffprobe(): string; exportDir(): string; language?(): Language; tvQuality?(): TvQuality }
+export interface ExportDeps { ffmpeg(): string; ffprobe(): string; exportDir(): string; language?(): Language; tvQuality?(): TvQuality; audioLang?(): AudioLang }
 
 export class CutRunner implements JobRunner<CutRequest> {
   constructor(private readonly deps: ExportDeps) {}
@@ -158,7 +158,7 @@ export class CutRunner implements JobRunner<CutRequest> {
       output = cutOutputPath(req.input, req.startSeconds, req.endSeconds, this.deps.exportDir(), outputExtension(source, mode, req.audioFormat), translate(this.deps.language?.() ?? 'en', mode === 'audio' ? 'file.audioClip' : mode === 'tv' ? 'file.tvClip' : 'file.clip'), req.name ?? '');
       await mkdir(dirname(output), { recursive: true });
       if (mode === 'tv') {
-        const plan = tvPlan(source)!;
+        const plan = tvPlan(source, this.deps.audioLang?.())!;
         const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, output, plan, { start: req.startSeconds, end: req.endSeconds }, this.deps.tvQuality?.()), {
           onStdoutLine: (line) => {
             const t = parseOutTime(line);

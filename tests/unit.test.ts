@@ -6,10 +6,12 @@ import { test } from 'node:test';
 import { assetsFor, parseChecksum } from '../src/main/services/BinaryManager';
 import { assertHttpUrl, buildDownloadArgs, buildInfoArgs, extractError, hasPlaylistParam, outputTemplate, parseInfoJson, parseProgressLine, subtitleArgs } from '../src/main/services/DownloaderService';
 import { audioExtension, audioPlan, buildCoverArgs, buildCutArgs, isAudioTarget, cutOptions, outputExtension, parseOutTime, validateCut } from '../src/main/services/ExportService';
+import { QueueStore, trimFinished } from '../src/main/services/QueueStore';
+import { clock, explainHead, missingVideo } from '../src/main/services/FileCheck';
 import { JobQueue, type JobHandle } from '../src/main/services/JobQueue';
 import { parseProbe } from '../src/main/services/MediaProbeService';
 import { sanitizeSettings } from '../src/main/services/SettingsService';
-import type { DownloadRequest, Job, Settings } from '../src/shared/types';
+import type { DownloadRequest, Job, MediaInfo, Settings } from '../src/shared/types';
 import { compareVersions, ytDlpAgeDays } from '../src/shared/versions';
 import { cutOutputPath, safeFileName } from '../src/main/services/ExportService';
 import { buildJoinArgs, buildJoinGraph, concatList, hasEffects, joinPlan, outputLength, parseSilence, sanitizeEffects } from '../src/main/services/JoinService';
@@ -145,7 +147,7 @@ test('ugyldige innstillinger faller tilbake til standard', () => {
   assert.equal(sanitizeSettings({ tvQuality: 'best' }, withTv).tvQuality, 'best');
   assert.equal(sanitizeSettings({ skin: 'rainbow' }, { ...withTv, skin: 'dark' }).skin, 'rainbow');
   assert.equal(sanitizeSettings({ skin: 'neon' as never }, { ...withTv, skin: 'dark' }).skin, 'dark');
-  const all = { ...withTv, skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix' } as Settings;
+  const all = { ...withTv, skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix', tvAudioLang: 'original' } as Settings;
   const fresh2 = sanitizeSettings({}, all);
   assert.deepEqual([fresh2.notifyDone, fresh2.autoUpdateYtDlp, fresh2.ytSubs, fresh2.tvNormalize], [true, true, 'real', false]);
   assert.equal(sanitizeSettings({ ytSubs: 'alle' as never }, all).ytSubs, 'real');
@@ -378,7 +380,7 @@ test('klippnavn blir trygge filnavn i Windows', () => {
   assert.equal(sanitizeSettings({ checkUpdates: false, dismissedVersion: '0.7.1' }, d).checkUpdates, false);
   assert.equal(sanitizeSettings({ checkUpdates: 'nei' as never }, d).checkUpdates, true);
   // Oppgradering fra 0.8: de nye mappene arver mappene som gjaldt før.
-  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix' } as Settings;
+  const fresh = { ...d, quickMp3Dir: '/musikk', cutDownloadDir: '/video', cutDownloadMode: 'video', joinDir: '', removeSponsors: true, whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark', notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix', tvAudioLang: 'original' } as Settings;
   const old = sanitizeSettings({ downloadDir: '/mine', exportDir: '/klipp' }, fresh);
   assert.deepEqual([old.quickMp3Dir, old.cutDownloadDir, old.joinDir, old.cutDownloadMode], ['/mine', '/mine', '/klipp', 'video']);
   const neu = sanitizeSettings({}, fresh);
@@ -393,7 +395,7 @@ test('TV-vennlig MP4: bare det som ikke er H.264 eller AAC kodes om, og omslaget
   const vp9 = probe([{ index: 0, codec_type: 'video', codec_name: 'vp9', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'opus' },
     { index: 2, codec_type: 'video', codec_name: 'mjpeg', disposition: { attached_pic: 1 } }]);
   const p = tvPlan(vp9)!;
-  assert.deepEqual([p.encodeVideo, p.encodeAudio, p.coverIndex], [true, true, 2]);
+  assert.deepEqual([p.encodeVideo, p.audio, p.coverIndex], [true, [{ index: 1, encode: true }], 2]);
   const a = buildTvArgs('/a/x.mp4', '/a/y.mp4', p);
   assert.equal(a[a.indexOf('-c:v:0') + 1], 'libx264');
   assert.deepEqual([a[a.indexOf('-preset') + 1], a[a.indexOf('-crf') + 1]], ['medium', '18'], 'Bedre er standard');
@@ -402,13 +404,13 @@ test('TV-vennlig MP4: bare det som ikke er H.264 eller AAC kodes om, og omslaget
   const best = buildTvArgs('/a/x.mp4', '/a/y.mp4', p, undefined, 'best');
   assert.deepEqual([best[best.indexOf('-preset') + 1], best[best.indexOf('-crf') + 1]], ['slow', '17']);
   assert.equal(a[a.indexOf('-pix_fmt') + 1], 'yuv420p');
-  assert.equal(a[a.indexOf('-c:a') + 1], 'aac');
+  assert.equal(a[a.indexOf('-c:a:0') + 1], 'aac');
   assert.equal(a[a.indexOf('-c:v:1') + 1], 'copy');
   assert.ok(a.includes('0:2') && !a.includes('-ss'), 'uten klipping kommer omslaget fra samme inndata');
 
   const h264 = probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'opus' }]);
   const q = tvPlan(h264)!;
-  assert.deepEqual([q.encodeVideo, q.encodeAudio, tvReady(q)], [false, true, false]);
+  assert.deepEqual([q.encodeVideo, q.audio[0].encode, tvReady(q)], [false, true, false]);
   const b = buildTvArgs('/a/x.mp4', '/a/y.mp4', q, { start: 2, end: 5 });
   assert.equal(b[b.indexOf('-c:v:0') + 1], 'copy');
   assert.deepEqual(b.slice(b.indexOf('-ss'), b.indexOf('-ss') + 4), ['-ss', '2.000', '-to', '5.000']);
@@ -421,7 +423,7 @@ test('TV-vennlig MP4: bare det som ikke er H.264 eller AAC kodes om, og omslaget
   assert.match(v[v.indexOf('-filter:v:0') + 1], /^bwdif=mode=send_field.*,scale=trunc\(iw\/2\)\*2:trunc\(ih\/2\)\*2$/);
   assert.equal(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p', field_order: 'tt' }]))!.deinterlace, false);
   assert.equal(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'vp9', pix_fmt: 'yuv420p', field_order: 'progressive' }]))!.deinterlace, false);
-  assert.ok(!buildTvArgs('/a/x.mp4', '/a/y.mp4', { videoIndex: 0, encodeVideo: false, encodeAudio: false }).includes('-filter:v:0'), 'ingen filter når videoen kopieres');
+  assert.ok(!buildTvArgs('/a/x.mp4', '/a/y.mp4', { videoIndex: 0, encodeVideo: false, audio: [] }).includes('-filter:v:0'), 'ingen filter når videoen kopieres');
   assert.equal(tvReady(tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }]))!), true);
   assert.equal(tvPlan(probe([{ index: 0, codec_type: 'audio', codec_name: 'aac' }])), undefined);
   assert.equal(outputExtension(h264, 'tv'), '.mp4');
@@ -458,10 +460,10 @@ test('flere filer TV-vennlige: nytt navn med (TV), og ferdige MP4-filer hoppes o
   assert.equal(tvOutputPath(input), join(dir, 'Film (TV).mp4'));
   writeFileSync(join(dir, 'Film (TV).mp4'), '');
   assert.equal(tvOutputPath(input), join(dir, 'Film (TV) 2.mp4'));
-  const ready = { videoIndex: 0, encodeVideo: false, audioIndex: 1, encodeAudio: false };
+  const ready = { videoIndex: 0, encodeVideo: false, audio: [{ index: 1, encode: false }] };
   assert.equal(alreadyTvFriendly('/a/x.MP4', ready), true);
   assert.equal(alreadyTvFriendly('/a/x.mkv', ready), false, 'MKV flyttes til MP4');
-  assert.equal(alreadyTvFriendly('/a/x.mp4', { ...ready, encodeAudio: true }), false);
+  assert.equal(alreadyTvFriendly('/a/x.mp4', { ...ready, audio: [{ index: 1, encode: true }] }), false);
 });
 
 test('undertekster: whisper-argumenter, fremdrift, filnavn og innlegging', () => {
@@ -531,8 +533,8 @@ test('TV-vennlig: undertekster blir med, og køen sier hva som ble gjort', async
   assert.ok(!clip.includes('0:2') && !clip.includes('-c:s'), 'ikke ved klipping');
   assert.match(tvNote(plan), /tvAudioOnly/);
   assert.match(tvNote({ ...plan, encodeVideo: true }), /tvEncoded/);
-  assert.match(tvNote({ ...plan, encodeVideo: true, encodeAudio: false }), /tvVideoOnly/);
-  assert.match(tvNote({ ...plan, encodeAudio: false }), /tvRemuxed/);
+  assert.match(tvNote({ ...plan, encodeVideo: true, audio: [] }), /tvVideoOnly/);
+  assert.match(tvNote({ ...plan, audio: [] }), /tvRemuxed/);
 
   const dir = mkdtempSync(join(tmpdir(), 'snutt-sidecar-'));
   for (const f of ['Film.mkv', 'Film.srt', 'Film.en.srt', 'Film.no.forced.srt', 'Film 2.srt', 'Film.txt', 'Filmen.srt']) writeFileSync(join(dir, f), f);
@@ -584,10 +586,10 @@ test('undertekster fra YouTube og jevnt lydnivå i TV-filer', () => {
   const probe = (streams: object[]) => parseProbe(JSON.stringify({ format: { duration: '10' }, streams }), '/a/x.mp4', 1);
   const ready = tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }]))!;
   const norm = withNormalize(ready, true);
-  assert.deepEqual([norm.encodeAudio, norm.normalize, norm.encodeVideo], [true, true, false], 'AAC kodes om, video kopieres');
+  assert.deepEqual([norm.audio[0].encode, norm.normalize, norm.encodeVideo], [true, true, false], 'AAC kodes om, video kopieres');
   const a = buildTvArgs('/a/x.mp4', '/a/y.mp4', norm);
   assert.equal(a[a.indexOf('-filter:a:0') + 1], 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000');
-  assert.equal(a[a.indexOf('-c:a') + 1], 'aac');
+  assert.equal(a[a.indexOf('-c:a:0') + 1], 'aac');
   assert.equal(withNormalize(ready, false), ready);
   assert.ok(!buildTvArgs('/a/x.mp4', '/a/y.mp4', ready).includes('-filter:a:0'));
   const silent = tvPlan(probe([{ index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }]))!;
@@ -627,4 +629,105 @@ test('TV-mappe og navn: egen mappe med undermapper, samme navn eller (TV), og in
   assert.equal(insideDir(join(tvDir, 'a', 'b.mp4'), tvDir), true);
   assert.equal(insideDir(join(root, 'TV-gammel', 'b.mp4'), tvDir), false);
   assert.equal(insideDir(join(tvDir, 'b.mp4'), ''), false);
+});
+
+test('køen lagres og hentes: ventende blir pauset, ferdige beholdes, og skadde poster hoppes over', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'snutt-ko-'));
+  const never: JobHandle = { done: new Promise(() => {}), stop() {} };
+  const q = new JobQueue(() => {});
+  q.register('tv', { start: (p: { ok?: boolean }) => (p.ok ? { done: Promise.resolve({ outputPath: '/ut.mp4', warning: 'w' }), stop() {} } : never) });
+  q.enqueue('tv', 'ferdig', { ok: true });
+  await new Promise((r) => setImmediate(r));
+  q.enqueue('tv', 'kjører', { input: '/a.avi' });
+  q.enqueue('tv', 'venter', { input: '/b.avi' });
+  const store = new QueueStore(dir, () => q.snapshot());
+  store.close();
+  const saved = new QueueStore(dir, () => []).load();
+  assert.equal(saved.length, 3);
+
+  const started: string[] = [];
+  let persisted = 0;
+  const q2 = new JobQueue(() => {}, () => { persisted++; });
+  q2.register('tv', { start: (p: { input: string }) => { started.push(p.input); return { done: Promise.resolve({}), stop() {} }; } });
+  q2.restore(saved);
+  assert.deepEqual(q2.list().map((j) => [j.title, j.status, !!j.restored]), [['venter', 'paused', true], ['kjører', 'paused', true], ['ferdig', 'done', false]]);
+  assert.equal(q2.list()[2].warning, 'w');
+  assert.deepEqual(started, [], 'ingenting starter av seg selv');
+  q2.resumeAll();
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.deepEqual(started, ['/a.avi', '/b.avi'], 'samme rekkefølge som før');
+  assert.ok(q2.list().every((j) => j.status === 'done' && !j.restored));
+  assert.ok(persisted > 0);
+
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify({ jobs: [saved[0], null, { job: { id: '../x', title: 't', kind: 'tv', status: 'done' }, payload: {} }, { job: saved[1].job }] }));
+  assert.equal(new QueueStore(dir, () => []).load().length, 1);
+  writeFileSync(join(dir, 'queue.json'), '{ødelagt');
+  assert.deepEqual(new QueueStore(dir, () => []).load(), []);
+  const many = Array.from({ length: 5 }, (_, i) => ({ job: { ...saved[0].job, id: String(i) }, payload: {} }));
+  assert.deepEqual(trimFinished([...many, saved[1]], 2).map((s) => s.job.id), ['3', '4', saved[1].job.id], 'de nyeste ferdige og alle ventende');
+});
+
+test('fjern ferdige, prøv feilede igjen og avbryt alle', async () => {
+  let fail = true;
+  let starts = 0;
+  const q = new JobQueue(() => {});
+  q.register('tv', { start: () => { starts++; return { done: fail ? Promise.reject(new Error('x')) : Promise.resolve({}), stop() {} }; } });
+  const tick = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
+  q.enqueue('tv', 'a', {}); q.enqueue('tv', 'b', {});
+  await tick();
+  assert.deepEqual(q.list().map((j) => j.status), ['failed', 'failed']);
+  q.clearFinished();
+  assert.equal(q.list().length, 2, 'feilede blir stående');
+  fail = false;
+  q.retryFailed();
+  await tick();
+  assert.deepEqual(q.list().map((j) => [j.status, j.error]), [['done', undefined], ['done', undefined]]);
+  q.clearFinished();
+  assert.equal(q.list().length, 0);
+
+  let stop = () => {};
+  const cleaned: unknown[] = [];
+  q.register('export', { start: () => { starts++; return { done: new Promise((_r, reject) => { stop = () => reject(new Error('stopped')); }), stop: () => stop() }; }, cleanup: async (_j, p) => { cleaned.push(p); } });
+  starts = 0;
+  for (const n of [1, 2, 3]) q.enqueue('export', String(n), { n });
+  q.cancelAll();
+  await tick();
+  assert.deepEqual(q.list().map((j) => j.status), ['canceled', 'canceled', 'canceled']);
+  assert.equal(starts, 1, 'ingen av de ventende startet');
+  assert.equal(cleaned.length, 3);
+});
+
+test('forklarer filer som ikke kan leses', () => {
+  const b = (s: string) => Buffer.from(s, 'latin1');
+  assert.match(explainHead(new Uint8Array(), 0)!, /fileEmpty/);
+  assert.match(explainHead(Buffer.alloc(4096), 350e6)!, /fileZeros/);
+  assert.match(explainHead(b('Rar!\x1a\x07'), 9)!, /fileArchive/);
+  assert.match(explainHead(b('\n<!DOCTYPE html><html>'), 9)!, /fileWebPage/);
+  assert.equal(explainHead(b('RIFF\0\0\0\0AVI LIST'), 9), undefined);
+});
+
+test('for kort resultat oppdages, men ikke små avvik eller anslått varighet', () => {
+  const info = (video: number | undefined, total: number, formatName = 'avi') => ({ durationSeconds: total, formatName, streams: [{ index: 0, type: 'video', attachedPic: false, codec: 'h264', durationSeconds: video }] }) as unknown as MediaInfo;
+  assert.deepEqual(missingVideo(info(2650, 2650), info(750, 2650, 'mp4')), { got: 750, expected: 2650 }, 'bildet stopper selv om lyden er hel');
+  assert.equal(missingVideo(info(2650, 2650), info(2640, 2640)), undefined);
+  assert.ok(missingVideo(info(undefined, 60), info(50, 50)));
+  assert.equal(missingVideo(info(2650, 2650, 'mpeg'), info(750, 750)), undefined);
+  assert.deepEqual([clock(754), clock(3754), clock(59.7)], ['12:34', '1:02:34', '1:00']);
+});
+
+test('alle lydspor blir med, med foretrukket språk først', () => {
+  const probe = (streams: object[]) => parseProbe(JSON.stringify({ format: { duration: '10' }, streams }), '/a/x.mkv', 1);
+  const a = (index: number, codec_name: string, language?: string, extra = {}) => ({ index, codec_type: 'audio', codec_name, channels: 2, tags: { language }, ...extra });
+  const video = { index: 0, codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' };
+  const film = probe([video, a(1, 'aac', 'nor'), a(2, 'ac3', 'eng', { disposition: { comment: 1 } }), a(3, 'ac3', 'en'), a(4, 'aac')]);
+  assert.deepEqual(tvPlan(film)!.audio.map((x) => x.index), [1, 2, 3, 4]);
+  assert.equal(tvReady(tvPlan(film)!), true, 'første spor er AAC');
+  const eng = tvPlan(film, 'eng')!;
+  assert.deepEqual(eng.audio, [{ index: 3, encode: true }, { index: 1, encode: false }, { index: 2, encode: true }, { index: 4, encode: false }], 'kommentarsporet flyttes ikke først');
+  assert.equal(tvReady({ ...eng, audio: [{ index: 3, encode: false }] }), false, 'ny rekkefølge krever ny fil');
+  assert.equal(tvPlan(film, 'jpn')!.reordered, false);
+  const args = buildTvArgs('/a/x.mkv', '/a/y.mp4', eng).join(' ');
+  assert.match(args, /-map 0:0 -map 0:3 -map 0:1 -map 0:2 -map 0:4/);
+  assert.match(args, /-c:a:0 aac -b:a:0 192k -disposition:a:0 default -c:a:1 copy -disposition:a:1 0/);
+  assert.deepEqual(tvPlan(probe([video, a(1, 'aac'), { index: 2, codec_type: 'audio' }]))!.audio.length, 1, 'ukjent ekstraspor hoppes over');
 });

@@ -19,7 +19,7 @@ const CONTENT: Record<Language, Content> = {
         'Paste a playlist under Custom download and select Get info, then choose which videos you want. They are saved in a subfolder named after the playlist, numbered as in the list. Is the link a video in a playlist, select Show the playlist.',
         'Sponsor segments are cut out of YouTube videos (SponsorBlock). Turn it off under Settings.',
         'Subtitles from the website are saved as SRT next to the video, when the video has them. Choose for each download in the list next to the format. The default is set under Settings.',
-        'Follow the download under Queue. There you can pause, resume or cancel.',
+        'Follow the download under Queue. There you can pause, resume or cancel. The queue is remembered if you close the app.',
       ]],
       ['Cutting', [
         'Open a file under Cut, drop a file on the window, or select Open in cutter under Queue.',
@@ -72,6 +72,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versions',
     versions: [
+      ['v0.22.0', 'The queue is remembered when the app closes, with buttons to resume, retry, clear or cancel everything. Damaged files are explained, and TV files keep all audio tracks.'],
       ['v0.21.0', 'Choose the folder for TV files under Settings, and whether they get (TV) after the name or the same name as the original.'],
       ['v0.20.0', 'Choose subtitles for each video download, in Download to Cut and Custom download.'],
       ['v0.19.0', 'Notification when the queue is done, and shut down the PC afterwards. Subtitles from YouTube when downloading. Even volume in TV files. yt-dlp updates itself.'],
@@ -112,7 +113,7 @@ const CONTENT: Record<Language, Content> = {
         'Lim inn en spilleliste under Tilpasset nedlasting og velg Hent info, og velg så hvilke videoer du vil ha. De lagres i en undermappe med listens navn, nummerert som i listen. Er lenken en video i en spilleliste, velger du Vis spillelisten.',
         'Sponsorbiter klippes bort fra YouTube-videoer (SponsorBlock). Slå det av under Innstillinger.',
         'Undertekster fra nettstedet lagres som SRT ved siden av videoen, når videoen har dem. Velg for hver nedlasting i listen ved siden av formatet. Standardvalget settes under Innstillinger.',
-        'Følg nedlastingen under Kø. Der kan du pause, fortsette eller avbryte.',
+        'Følg nedlastingen under Kø. Der kan du pause, fortsette eller avbryte. Køen huskes hvis du lukker appen.',
       ]],
       ['Slik klipper du', [
         'Åpne en fil under Klipp, slipp en fil i vinduet, eller velg Åpne i klipperen under Kø.',
@@ -165,6 +166,7 @@ const CONTENT: Record<Language, Content> = {
     ],
     versionsTitle: 'Versjoner',
     versions: [
+      ['v0.22.0', 'Køen huskes når appen lukkes, med knapper for å fortsette, prøve igjen, rydde eller avbryte alt. Skadde filer forklares, og TV-filer beholder alle lydspor.'],
       ['v0.21.0', 'Velg mappe for TV-filer under Innstillinger, og om de får (TV) bak navnet eller samme navn som originalen.'],
       ['v0.20.0', 'Velg undertekster for hver videonedlasting, i Last ned til Klipp og Tilpasset nedlasting.'],
       ['v0.19.0', 'Varsel når køen er ferdig, og slå av PC-en etterpå. Undertekster fra YouTube ved nedlasting. Jevnt lydnivå i TV-filer. yt-dlp oppdaterer seg selv.'],

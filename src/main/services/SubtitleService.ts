@@ -12,6 +12,7 @@ import type { Job, JobProgress, MediaInfo, WhisperModel } from '../../shared/typ
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
+import { findAudio } from './TvService';
 
 export interface ModelInfo { file: string; sha1: string; bytes: number }
 
@@ -29,9 +30,9 @@ export function isWhisperModel(v: unknown): v is WhisperModel {
   return typeof v === 'string' && Object.hasOwn(MODELS, v);
 }
 
-/** Lyden som whisper.cpp vil ha: 16 kHz, mono, 16 bit PCM. Første lydspor. */
-export function buildAudioArgs(input: string, wav: string): string[] {
-  return ['-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', '-i', input, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav];
+/** Lyden som whisper.cpp vil ha: 16 kHz, mono, 16 bit PCM. Uten index brukes første lydspor. */
+export function buildAudioArgs(input: string, wav: string, index?: number): string[] {
+  return ['-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', '-i', input, '-map', index === undefined ? '0:a:0' : `0:${index}`, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav];
 }
 
 export interface WhisperOptions { model: string; wav: string; outBase: string; gpu: boolean; threads: number; vadModel?: string | null }
@@ -173,7 +174,7 @@ export class SubtitleRunner implements JobRunner<SubtitleRequest> {
         // 1. Lyden ut som WAV. Filnavnene i arbeidsmappen er rene ASCII, så whisper-cli finner dem uansett tegn i originalnavnet.
         const wav = join(work, 'audio.wav');
         onProgress(progress(0));
-        const audio = runProcess(this.deps.ffmpeg(), buildAudioArgs(req.input, wav));
+        const audio = runProcess(this.deps.ffmpeg(), buildAudioArgs(req.input, wav, findAudio(source.streams, 'eng')?.index));
         stopCurrent = audio.stop;
         if (stopped()) audio.stop();
         const ra = await audio.result;

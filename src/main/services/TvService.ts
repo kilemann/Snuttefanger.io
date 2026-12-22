@@ -1,23 +1,27 @@
 // TV-vennlig MP4: H.264-video (8 bit 4:2:0) og AAC-lyd. Det spilles av nesten alle TV-er, telefoner og nettlesere.
 // Samsungs spesifikasjon for 2021-TV-er viser for eksempel ikke VP9 i MP4, og det er det YouTube oftest gir.
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { msg } from '../../shared/i18n';
-import type { Job, JobProgress, MediaInfo, TvQuality } from '../../shared/types';
+import type { AudioLang, Job, JobProgress, MediaInfo, MediaStream, TvQuality } from '../../shared/types';
+import { clock, missingVideo } from './FileCheck';
 import { parseOutTime } from './ExportService';
 import type { JobHandle, JobRunner } from './JobQueue';
 import { probeMedia } from './MediaProbeService';
 import { runProcess } from './ProcessManager';
 import { SAME_PLACE, tvTargetPath, type TvTarget } from './FolderScan';
 
+export interface TvAudio { index: number; encode: boolean }
+
 export interface TvPlan {
   /** Strømmen som blir video i resultatet (aldri omslagsbildet). */
   videoIndex: number;
   encodeVideo: boolean;
-  /** Mangler når filen ikke har lyd. */
-  audioIndex?: number;
-  encodeAudio: boolean;
+  /** Alle lydsporene, i rekkefølgen de får i TV-filen. TV-er spiller det første. Tom når filen ikke har lyd. */
+  audio: TvAudio[];
+  /** Foretrukket språk er flyttet først. */
+  reordered?: boolean;
   /** Omslagsbildet, som kopieres med. */
   coverIndex?: number;
   /** Linjeflettet video som kodes om, får linjeflettingen fjernet. Ellers blir det striper i bevegelse. */
@@ -33,7 +37,7 @@ export const LOUDNORM = 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000';
 
 /** Med jevnt lydnivå kodes lyden alltid om, også når den allerede er AAC. */
 export function withNormalize(plan: TvPlan, on: boolean): TvPlan {
-  return on && plan.audioIndex !== undefined ? { ...plan, encodeAudio: true, normalize: true } : plan;
+  return on && plan.audio.length > 0 ? { ...plan, audio: plan.audio.map((a) => ({ ...a, encode: true })), normalize: true } : plan;
 }
 
 /** Undertekster som er tekst og kan bli mov_text i MP4. */
@@ -43,11 +47,27 @@ const INTERLACED = ['tt', 'bb', 'tb', 'bt'];
 
 const TV_PIX_FMTS = ['yuv420p', 'yuvj420p'];
 
+/** ffprobe gir både ISO 639-1 og begge variantene av 639-2, avhengig av filen. */
+const LANGUAGE_CODES: Record<Exclude<AudioLang, 'original'>, string[]> = {
+  eng: ['eng', 'en'], nor: ['nor', 'nob', 'nno', 'no', 'nb', 'nn'], swe: ['swe', 'sv'], dan: ['dan', 'da'],
+  ger: ['ger', 'deu', 'de'], fre: ['fre', 'fra', 'fr'], spa: ['spa', 'es'], jpn: ['jpn', 'ja'],
+};
+
+/** Første lydspor på språket. Kommentarspor velges aldri. */
+export function findAudio(streams: MediaStream[], lang: AudioLang): MediaStream | undefined {
+  if (lang === 'original') return undefined;
+  return streams.find((s) => s.type === 'audio' && !s.commentary && !!s.language && LANGUAGE_CODES[lang].includes(s.language.split('-')[0]));
+}
+
 /** Hva som må kodes om. undefined betyr at filen ikke har video. */
-export function tvPlan(info: MediaInfo): TvPlan | undefined {
+export function tvPlan(info: MediaInfo, lang: AudioLang = 'original'): TvPlan | undefined {
   const video = info.streams.find((s) => s.type === 'video');
   if (!video) return undefined;
-  const audio = info.streams.find((s) => s.type === 'audio');
+  const inFile = info.streams.filter((s) => s.type === 'audio');
+  // Ekstra lydspor FFmpeg ikke kjenner, skal ikke stoppe hele filen.
+  const usable = inFile.filter((s, i) => i === 0 || (s.codec !== '?' && s.channels !== 0));
+  const first = findAudio(usable, lang) ?? usable[0];
+  const audio = first ? [first, ...usable.filter((s) => s !== first)] : [];
   const cover = info.streams.find((s) => s.attachedPic && ['mjpeg', 'png'].includes(s.codec));
   const encodeVideo = video.codec !== 'h264' || (!!video.pixFmt && !TV_PIX_FMTS.includes(video.pixFmt));
   return {
@@ -55,14 +75,16 @@ export function tvPlan(info: MediaInfo): TvPlan | undefined {
     encodeVideo,
     // Linjeflettet H.264 som kopieres, beholder merkingen, og TV-en fjerner linjeflettingen selv.
     deinterlace: encodeVideo && INTERLACED.includes(video.fieldOrder ?? ''),
-    audioIndex: audio?.index,
-    encodeAudio: !!audio && audio.codec !== 'aac',
+    audio: audio.map((s) => ({ index: s.index, encode: s.codec !== 'aac' })),
+    reordered: first !== inFile[0],
     coverIndex: cover?.index,
     subtitleIndexes: info.streams.filter((s) => s.type === 'subtitle' && TEXT_SUBTITLES.includes(s.codec)).map((s) => s.index),
   };
 }
 
-export function tvReady(plan: TvPlan): boolean { return !plan.encodeVideo && !plan.encodeAudio; }
+/** TV-en spiller det første lydsporet, så det er nok at det er AAC. */
+export function tvReady(plan: TvPlan): boolean { return !plan.encodeVideo && !plan.audio[0]?.encode && !plan.reordered; }
+const encodesAudio = (plan: TvPlan) => plan.audio.some((a) => a.encode);
 
 /**
  * x264-innstillinger. Etter FFmpegs H.264-veiledning: CRF 17–18 er visuelt tapsfritt eller nær det, og en tregere preset
@@ -86,7 +108,14 @@ export function tvVideoEncode(quality: TvQuality = 'better'): string[] {
 export function tvVideoFilter(plan: TvPlan): string {
   return [...(plan.deinterlace ? ['bwdif=mode=send_field:parity=auto:deint=interlaced'] : []), 'scale=trunc(iw/2)*2:trunc(ih/2)*2'].join(',');
 }
-export const TV_AUDIO_ENCODE = ['-c:a', 'aac', '-b:a', '192k'];
+
+/** Valg per lydspor. Med flere spor merkes bare det første som standard, så spilleren velger det. */
+function audioArgs(plan: TvPlan): string[] {
+  return plan.audio.flatMap((a, n) => [
+    ...(a.encode ? [...(plan.normalize ? [`-filter:a:${n}`, LOUDNORM] : []), `-c:a:${n}`, 'aac', `-b:a:${n}`, '192k'] : [`-c:a:${n}`, 'copy']),
+    ...(plan.audio.length > 1 ? [`-disposition:a:${n}`, n === 0 ? 'default' : '0'] : []),
+  ]);
+}
 
 /**
  * FFmpeg-argumenter for TV-vennlig MP4. Med range klippes det samtidig.
@@ -101,14 +130,13 @@ export function buildTvArgs(input: string, output: string, plan: TvPlan, range?:
     ...(range ? ['-ss', range.start.toFixed(3), '-to', range.end.toFixed(3)] : []), '-i', input,
     ...(range && cover !== undefined ? ['-t', '1', '-i', input] : []),
     '-map', `0:${plan.videoIndex}`,
-    ...(plan.audioIndex !== undefined ? ['-map', `0:${plan.audioIndex}`] : []),
+    ...plan.audio.flatMap((a) => ['-map', `0:${a.index}`]),
     ...(cover !== undefined ? ['-map', `${coverFrom}:${cover}`] : []),
     // Undertekstene tas bare med for hele filer. Ved klipping blir de borte, som før.
     ...(range ? [] : (plan.subtitleIndexes ?? []).flatMap((i) => ['-map', `0:${i}`])),
     ...(plan.encodeVideo ? ['-filter:v:0', tvVideoFilter(plan), ...tvVideoEncode(quality)] : ['-c:v:0', 'copy']),
     ...(cover !== undefined ? ['-c:v:1', 'copy', '-disposition:v:1', 'attached_pic'] : []),
-    ...(plan.audioIndex !== undefined && plan.normalize ? ['-filter:a:0', LOUDNORM] : []),
-    ...(plan.audioIndex === undefined ? [] : plan.encodeAudio ? TV_AUDIO_ENCODE : ['-c:a', 'copy']),
+    ...audioArgs(plan),
     ...(!range && plan.subtitleIndexes?.length ? ['-c:s', 'mov_text'] : []),
     '-map_metadata', '0', '-movflags', '+faststart', '-avoid_negative_ts', 'make_zero',
     output,
@@ -130,9 +158,9 @@ export function tvOutputPath(input: string, target: TvTarget = SAME_PLACE, root?
 
 /** Hva som faktisk ble gjort, til køen. */
 export function tvNote(plan: TvPlan): string {
-  if (plan.encodeVideo && plan.encodeAudio) return msg('note.tvEncoded');
+  if (plan.encodeVideo && encodesAudio(plan)) return msg('note.tvEncoded');
   if (plan.encodeVideo) return msg('note.tvVideoOnly');
-  if (plan.encodeAudio) return msg('note.tvAudioOnly');
+  if (encodesAudio(plan)) return msg('note.tvAudioOnly');
   return msg('note.tvRemuxed');
 }
 
@@ -164,19 +192,29 @@ export function alreadyTvFriendly(path: string, plan: TvPlan): boolean {
   return tvReady(plan) && ['.mp4', '.m4v'].includes(extname(path).toLowerCase());
 }
 
-export interface TvDeps { ffmpeg(): string; ffprobe(): string; quality?(): TvQuality; normalize?(): boolean; target?(): TvTarget }
+export interface TvDeps { ffmpeg(): string; ffprobe(): string; quality?(): TvQuality; normalize?(): boolean; target?(): TvTarget; audioLang?(): AudioLang }
 /** root: mappen filen ble funnet i, når en mappe ble valgt. */
 export interface TvRequest { input: string; root?: string }
 
 export class TvRunner implements JobRunner<TvRequest> {
   constructor(private readonly deps: TvDeps) {}
 
-  start(req: TvRequest, _job: Readonly<Job>, onProgress: (p: JobProgress) => void): JobHandle {
+  /**
+   * Det lages en midlertidig fil som får riktig navn først når den er ferdig. Blir appen eller maskinen slått av
+   * underveis, står det derfor aldri igjen en halv TV-fil som ser ferdig ut.
+   */
+  private tempFor(req: TvRequest, job: Readonly<Job>): string {
+    return join(dirname(tvTargetPath(req.input, this.deps.target?.() ?? SAME_PLACE, req.root)), `.snutt-tv-${job.id}.mp4`);
+  }
+
+  async cleanup(job: Readonly<Job>, req: TvRequest): Promise<void> { await rm(this.tempFor(req, job), { force: true }).catch(() => {}); }
+
+  start(req: TvRequest, job: Readonly<Job>, onProgress: (p: JobProgress) => void): JobHandle {
     let stopRequested = false;
     let stopCurrent = () => {};
     const done = (async () => {
       const source = await probeMedia(this.deps.ffprobe(), req.input);
-      const found = tvPlan(source);
+      const found = tvPlan(source, this.deps.audioLang?.());
       if (!found) throw new Error(msg('err.noVideo'));
       const normalize = this.deps.normalize?.() === true;
       // Med jevnt lydnivå lages en TV-fil også av filer som ellers er TV-vennlige, så alle får samme lydnivå.
@@ -185,9 +223,10 @@ export class TvRunner implements JobRunner<TvRequest> {
       if (!normalize && !target.dir && alreadyTvFriendly(req.input, found)) return { outputPath: req.input, note: msg('note.tvAlready') };
       const plan = withNormalize(found, normalize);
       if (stopRequested) throw new Error(msg('err.stopped'));
-      const output = tvOutputPath(req.input, target, req.root);
-      await mkdir(dirname(output), { recursive: true });
-      const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, output, plan, undefined, this.deps.quality?.()), {
+      const temp = this.tempFor(req, job);
+      await mkdir(dirname(temp), { recursive: true });
+      await rm(temp, { force: true });
+      const proc = runProcess(this.deps.ffmpeg(), buildTvArgs(req.input, temp, plan, undefined, this.deps.quality?.()), {
         onStdoutLine: (line) => {
           const t = parseOutTime(line);
           if (t !== null && source.durationSeconds > 0) onProgress({ percent: Math.min(100, (t / source.durationSeconds) * 100), speedBps: null, etaSeconds: null, totalBytes: null });
@@ -196,13 +235,20 @@ export class TvRunner implements JobRunner<TvRequest> {
       stopCurrent = proc.stop;
       if (stopRequested) proc.stop();
       const r = await proc.result;
-      if (r.stopped) { await rm(output, { force: true }); throw new Error(msg('err.stopped')); }
-      if (r.code !== 0) { await rm(output, { force: true }); throw new Error(msg('err.tv', { detail: r.stderr.trim().split(/\r?\n/).at(-1) ?? '?' })); }
+      if (r.stopped) { await rm(temp, { force: true }); throw new Error(msg('err.stopped')); }
+      if (r.code !== 0) { await rm(temp, { force: true }); throw new Error(msg('err.tv', { detail: r.stderr.trim().split(/\r?\n/).at(-1) ?? '?' })); }
+      let missing: ReturnType<typeof missingVideo>;
+      try { missing = missingVideo(source, await probeMedia(this.deps.ffprobe(), temp)); }
+      catch (e) { await rm(temp, { force: true }); throw new Error(msg('err.tvUnreadable', { inner: (e as Error).message })); }
+      const output = tvOutputPath(req.input, target, req.root);
+      await rename(temp, output);
+      const warning = missing && msg('warn.tvShort', { got: clock(missing.got), expected: clock(missing.expected) });
       const copied = await copySidecarSubtitles(req.input, output);
       const tracks = plan.subtitleIndexes?.length ?? 0;
-      const what = !plan.encodeVideo && !plan.encodeAudio && ['.mp4', '.m4v'].includes(extname(req.input).toLowerCase()) ? msg('note.tvCopied') : tvNote(plan);
-      const main = plan.normalize ? msg('note.tvNormalized', { main: what }) : what;
-      return { outputPath: output, note: tracks + copied > 0 ? msg('note.tvWithSubs', { main, subs: msg('note.tvSubs', { n: tracks, m: copied }) }) : main };
+      const what = !plan.encodeVideo && !encodesAudio(plan) && ['.mp4', '.m4v'].includes(extname(req.input).toLowerCase()) ? msg('note.tvCopied') : tvNote(plan);
+      const normalized = plan.normalize ? msg('note.tvNormalized', { main: what }) : what;
+      const main = plan.audio.length > 1 ? msg('note.tvTracks', { main: normalized, n: plan.audio.length }) : normalized;
+      return { outputPath: output, warning, note: tracks + copied > 0 ? msg('note.tvWithSubs', { main, subs: msg('note.tvSubs', { n: tracks, m: copied }) }) : main };
     })();
     return { done, stop: () => { stopRequested = true; stopCurrent(); } };
   }

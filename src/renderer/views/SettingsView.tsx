@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LANGUAGES, type Language, type TextKey } from '../../shared/i18n';
 import type { AudioFormat, InstallState, Quality, Settings, SubtitleStatus, ToolName, ToolStatus, TvQuality, VideoContainer, WhisperModel } from '../../shared/types';
-import { SKINS, TV_NAMINGS, TV_QUALITIES, YT_SUBS, type Skin, type TvNaming, type YtSubs } from '../../shared/types';
+import { AUDIO_LANGS, SKINS, TV_NAMINGS, TV_QUALITIES, YT_SUBS, type AudioLang, type Skin, type TvNaming, type YtSubs } from '../../shared/types';
 import { cleanError } from '../main';
 import { FolderRow } from './FolderRow';
 import { t, tm } from '../i18n';
@@ -190,6 +190,12 @@ export function SettingsView({ settings, onChange, onToolsChanged }: { settings:
           </label>
         </div>
         <p className="muted small" style={{ marginTop: 6 }}>{t('set.tvQualityNote')}</p>
+        <label className="field" style={{ maxWidth: 360, marginTop: 12 }}>{t('set.tvAudioLang')}
+          <select aria-label={t('set.tvAudioLang')} value={settings.tvAudioLang} onChange={(e) => save({ tvAudioLang: e.target.value as AudioLang })}>
+            {AUDIO_LANGS.map((l) => <option key={l} value={l}>{t(`alang.${l}` as TextKey)}</option>)}
+          </select>
+        </label>
+        <p className="muted small" style={{ marginTop: 4 }}>{t('set.tvAudioLangNote')}</p>
         <label className="row small" style={{ marginTop: 12 }}>
           <input type="checkbox" checked={settings.embedThumbnail} onChange={(e) => save({ embedThumbnail: e.target.checked })} />
           {t('set.thumbnail')}

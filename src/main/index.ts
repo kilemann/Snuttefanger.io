@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { ClipProject, CutBatch, CutRequest, DownloadRequest, JoinRequest, PreviewResult, InstallState, ConvertResult, Job, Settings, SubtitleStatus, ToolName } from '../shared/types';
@@ -10,6 +10,7 @@ import { BinaryManager } from './services/BinaryManager';
 import { DownloadRunner, assertHttpUrl, fetchUrlInfo, type DownloaderDeps } from './services/DownloaderService';
 import { CutRunner, MAX_CLIPS, isAudioTarget, outputExtension, safeFileName, validateCut } from './services/ExportService';
 import { JobQueue } from './services/JobQueue';
+import { QueueStore } from './services/QueueStore';
 import { TvRunner } from './services/TvService';
 import { QueueWatch } from './services/QueueWatch';
 import { spawn } from 'node:child_process';
@@ -55,12 +56,11 @@ app.whenReady().then(() => {
   const data = app.getPath('userData');
   const tempRoot = join(data, 'tmp');
   mkdirSync(data, { recursive: true });
-  rmSync(tempRoot, { recursive: true, force: true }); // Pause overlever ikke omstart i fase 1.
   const settings = new SettingsService(data, {
     downloadDir: join(app.getPath('videos'), 'Snuttefanger'), exportDir: '', quality: 'best', container: 'mp4', audioFormat: 'mp3',
     maxDownloads: 3, embedThumbnail: true, ytDlpPath: '', ffmpegPath: '', ffprobePath: '', denoPath: '',
     language: languageFromLocale(app.getLocale()), checkUpdates: true, dismissedVersion: '',
-    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix', whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark',
+    quickMp3Dir: join(app.getPath('music'), 'Snuttefanger'), cutDownloadDir: join(app.getPath('videos'), 'Snuttefanger'), cutDownloadMode: 'video', joinDir: '', removeSponsors: true, notifyDone: true, autoUpdateYtDlp: true, ytSubs: 'real', tvNormalize: false, tvDir: '', tvNaming: 'suffix', tvAudioLang: 'original', whisperModel: 'small.en', subsGpu: true, subsEmbed: true, subsVad: true, tvQuality: 'better', skin: 'dark',
   });
   const binaries = new BinaryManager(join(data, 'bin'), () => settings.get(), (s: InstallState) => send('install', s));
   // Varsel når køen er ferdig, og eventuelt avslåing av PC-en (bare Windows, med Windows' egen nedtelling som kan avbrytes).
@@ -82,7 +82,8 @@ app.whenReady().then(() => {
       send('shutdown-armed', false);
     }
   });
-  const queue = new JobQueue((jobs: Job[]) => { send('jobs', jobs); watch.update(jobs); });
+  const queue = new JobQueue((jobs: Job[]) => { send('jobs', jobs); watch.update(jobs); }, () => store.schedule());
+  const store: QueueStore = new QueueStore(data, () => queue.snapshot());
   queue.setLimit('download', settings.get().maxDownloads);
 
   const deps: DownloaderDeps = {
@@ -117,11 +118,18 @@ app.whenReady().then(() => {
     models: WHISPER_MODELS.map((name) => ({ name, bytes: MODELS[name].bytes, downloaded: existsSync(subtitles.modelPath(name)) })),
   });
   const tvTarget = (): TvTarget => ({ dir: settings.get().tvDir, naming: settings.get().tvNaming });
-  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), quality: () => settings.get().tvQuality, normalize: () => settings.get().tvNormalize, target: tvTarget }));
+  queue.register('tv', new TvRunner({ ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), quality: () => settings.get().tvQuality, normalize: () => settings.get().tvNormalize, target: tvTarget, audioLang: () => settings.get().tvAudioLang }));
   queue.register('export', new CutRunner({
     ffmpeg: () => binaries.require('ffmpeg'), ffprobe: () => binaries.require('ffprobe'), exportDir: () => settings.get().exportDir, language: () => settings.get().language,
-    tvQuality: () => settings.get().tvQuality,
+    tvQuality: () => settings.get().tvQuality, audioLang: () => settings.get().tvAudioLang,
   }));
+  // Køen fra forrige gang. Halve nedlastinger som hører til den, beholdes, så yt-dlp kan fortsette der den slapp.
+  const saved = store.load();
+  const keep = new Set(saved.filter((s) => s.job.kind === 'download' && !['done', 'canceled'].includes(s.job.status)).map((s) => s.job.id));
+  if (existsSync(tempRoot)) for (const name of readdirSync(tempRoot)) if (!keep.has(name)) {
+    try { rmSync(join(tempRoot, name), { recursive: true, force: true }); } catch { /* låst fil: prøves neste gang */ }
+  }
+  queue.restore(saved);
 
   const pickFolder = async (current?: string) => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'], defaultPath: current || undefined });
@@ -280,17 +288,34 @@ app.whenReady().then(() => {
   ipcMain.handle('update:open', () => shell.openExternal(DOWNLOAD_PAGE));
   ipcMain.handle('jobs:get', () => queue.list());
   ipcMain.handle('job:pause', (_e, id: string) => queue.pause(id));
-  ipcMain.handle('job:resume', (_e, id: string) => queue.resume(id));
+  ipcMain.handle('job:resume', async (_e, id: string) => { await ytDlpUpdate; queue.resume(id); });
   ipcMain.handle('job:cancel', (_e, id: string) => queue.cancel(id));
-  ipcMain.handle('job:retry', (_e, id: string) => queue.retry(id));
+  ipcMain.handle('job:retry', async (_e, id: string) => { await ytDlpUpdate; queue.retry(id); });
   ipcMain.handle('job:remove', (_e, id: string) => queue.remove(id));
+  ipcMain.handle('jobs:clear', () => queue.clearFinished());
+  ipcMain.handle('jobs:retry-failed', async () => { await ytDlpUpdate; queue.retryFailed(); });
+  ipcMain.handle('jobs:resume-all', async () => { await ytDlpUpdate; queue.resumeAll(); });
+  ipcMain.handle('jobs:cancel-all', () => {
+    // Den som avbryter alt, vil ikke at PC-en slås av fordi køen ble tom.
+    shutdownArmed = false;
+    send('shutdown-armed', false);
+    queue.cancelAll();
+  });
   ipcMain.handle('shell:show', (_e, path: string) => {
     if (queue.list().some((j) => j.outputPath === path)) shell.showItemInFolder(path);
   });
 
   registerMediaHandler();
   createWindow();
-  app.on('before-quit', () => { queue.stopAll(); stopAllProcesses(); });
+  // Køen lagres før jobbene stoppes. Så får de litt tid til å slette halvferdige filer.
+  let quitting = false;
+  app.on('before-quit', (e) => {
+    if (quitting) return;
+    quitting = true;
+    e.preventDefault();
+    store.close();
+    void queue.stopAll().finally(() => { stopAllProcesses(); app.quit(); });
+  });
 });
 
 app.on('window-all-closed', () => app.quit());

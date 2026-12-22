@@ -2,6 +2,19 @@
 
 The project uses [semantic versioning](https://semver.org/).
 
+## 0.22.0 (2026-12-22)
+
+### Added
+- The queue is saved and comes back when the app is opened again. Jobs that were running or waiting are paused, and a message lets you continue them. Downloads continue where they stopped when the website allows it, and conversions start over.
+- Queue buttons: resume all, retry failed, remove done and canceled, and cancel all (asks first, and turns off "Shut down the PC when the queue is done").
+- Files that cannot be read are explained: empty, only zeros at the start (a download or copy that stopped), a compressed file, a web page, or no longer there.
+- After making a file TV-friendly, the length of the video is compared with the original. If more than 5 seconds and 1 % is missing, the queue says so. MPEG files (VOB, MPG, TS) are not compared, because their length is only an estimate.
+- TV files and TV clips keep all audio tracks, not only the first. Under Settings you can choose which language comes first.
+
+### Changed
+- TV files get their name when they are finished. Until then they are called `.snutt-tv-…mp4`, so a half-finished file is never taken for a finished one.
+- English subtitles are made from the audio track marked as English, if there is one.
+
 ## 0.21.0 (2026-12-20)
 
 ### Added

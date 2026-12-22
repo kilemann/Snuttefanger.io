@@ -549,3 +549,65 @@ test('egen TV-mappe med samme navn: undermapper gjenskapes, TV-vennlige filer ko
   const again = await expandPaths([src], 'tv', target);
   assert.deepEqual([again.files.length, again.skipped], [0, 2], 'kjøres mappen igjen, er alt gjort');
 });
+
+test('alle lydspor blir med i TV-filen, med engelsk først, og språket beholdes', async () => {
+  const mkv = join(work, 'To språk.mkv');
+  await ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=300', '-f', 'lavfi', '-i', 'sine=frequency=900', '-t', '6',
+    '-map', '0', '-map', '1', '-map', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a:0', 'aac', '-c:a:1', 'ac3', '-metadata:s:a:0', 'language=ger', '-metadata:s:a:1', 'language=eng', mkv);
+  const queue = new JobQueue(() => {});
+  queue.register('tv', new TvRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), audioLang: () => 'eng' }));
+  queue.enqueue('tv', 'x', { input: mkv });
+  const job = await waitFor(queue, (j) => ['done', 'failed'].includes(j.status));
+  assert.equal(job.status, 'done', job.error ?? '');
+  assert.equal(job.warning, undefined);
+  const out = await probeMedia(bin.require('ffprobe'), job.outputPath!);
+  assert.deepEqual(out.streams.filter((s) => s.type === 'audio').map((s) => [s.codec, s.language]), [['aac', 'eng'], ['aac', 'ger']]);
+  assert.match(translateMessage('en', job.note ?? ''), /2 audio tracks were kept/);
+});
+
+test('skadde filer: nuller, tom fil og nettside forklares, og en avkortet video gir advarsel', async () => {
+  const dir = join(work, 'skadde');
+  mkdirSync(dir);
+  const queue = new JobQueue(() => {});
+  queue.register('tv', new TvRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), quality: () => 'fast' }));
+  const run = async (name: string, data: Buffer) => {
+    const input = join(dir, name);
+    writeFileSync(input, data);
+    const id = queue.enqueue('tv', name, { input });
+    return waitFor(queue, (j) => j.id === id && ['done', 'failed'].includes(j.status));
+  };
+  assert.match((await run('nuller.avi', Buffer.alloc(300_000))).error ?? '', /fileZeros/);
+  assert.match((await run('tom.avi', Buffer.alloc(0))).error ?? '', /fileEmpty/);
+  assert.match((await run('side.avi', Buffer.from('<!DOCTYPE html><html><body>404</body></html>'))).error ?? '', /fileWebPage/);
+  for (const ext of ['avi', 'mkv']) {
+    const whole = join(work, `hel.${ext}`);
+    await ffmpeg('-i', bigFile, '-c:v', 'mpeg4', '-q:v', '5', '-c:a', 'libmp3lame', whole);
+    const data = readFileSync(whole);
+    const ok = await run(`hel.${ext}`, data);
+    assert.deepEqual([ok.status, ok.warning], ['done', undefined], `${ext}: en hel fil gir ingen advarsel`);
+    const cut = await run(`halv.${ext}`, data.subarray(0, Math.floor(data.length / 2)));
+    assert.equal(cut.status, 'done', cut.error ?? '');
+    assert.match(translateMessage('en', cut.warning ?? ''), /but the original should be 0:30/, ext);
+    // Torrent som aldri ble ferdig: hodet og slutten finnes, men midten er nuller. MKV har tidsstempler, så der blir lengden riktig likevel.
+    if (ext !== 'avi') continue;
+    const holes = Buffer.from(data);
+    holes.fill(0, Math.floor(data.length * 0.3), Math.floor(data.length * 0.9));
+    const hole = await run(`hull.${ext}`, holes);
+    assert.match(hole.warning ?? '', /tvShort/);
+  }
+  assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith('.snutt')), [], 'ingen midlertidige filer står igjen');
+});
+
+test('avbrutt TV-jobb etterlater ingen halv fil, og stopAll venter på oppryddingen', async () => {
+  const dir = join(work, 'avbrutt');
+  mkdirSync(dir);
+  const input = join(dir, 'Lang.webm');
+  await ffmpeg('-stream_loop', '20', '-i', vp9File, '-c', 'copy', input);
+  const queue = new JobQueue(() => {});
+  queue.register('tv', new TvRunner({ ffmpeg: () => bin.require('ffmpeg'), ffprobe: () => bin.require('ffprobe'), quality: () => 'best' }));
+  queue.enqueue('tv', 'x', { input });
+  await waitFor(queue, () => readdirSync(dir).some((f) => f.startsWith('.snutt-tv-')));
+  assert.ok(!existsSync(join(dir, 'Lang (TV).mp4')), 'navnet brukes først når filen er ferdig');
+  await queue.stopAll(20_000);
+  assert.deepEqual(readdirSync(dir), ['Lang.webm']);
+});

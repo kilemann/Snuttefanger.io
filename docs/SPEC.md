@@ -55,6 +55,9 @@ Planned: `WaveformService` in phase 3 and `HistoryService` in phase 4. The timel
 - **Even volume:** `loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000` on the first audio track in Convert.
 - **yt-dlp auto update:** at startup when the managed yt-dlp is 7 days or older; info and downloads wait for it.
 - **TV folder and names:** `tvTargetPath` puts the TV file next to the original or in `tvDir`, keeping the subfolders below the chosen folder, with ` (TV)` or the same name (` (TV)` when that would be the original itself). The TV folder is excluded when scanning for TV work, and compliant MP4 files are copied there when a TV folder is set.
+- **Saved queue:** `QueueStore` writes `queue.json` (jobs and payloads, at most 200 finished) shortly after each change, and before jobs are stopped on quit. On start, running and queued jobs are restored as paused. Temporary folders of restored downloads are kept so yt-dlp can continue.
+- **File checks:** `FileCheck` explains unreadable files from their first 64 KiB, and compares the video length of the TV file with the original (AVI: frame count in the header). Holes in the middle of files with timestamps, such as MKV, are not detected.
+- **Audio tracks:** `tvPlan` keeps all audio tracks, with `tvAudioLang` first. Commentary tracks are never moved first.
 - **Playlists:** Info is read with `--flat-playlist`, so only the list is fetched. Each selected video becomes its own download job with `--playlist-items 1`, saved in a subfolder named after the list with the list number first.
 - **SponsorBlock:** `--sponsorblock-remove sponsor` (YouTube only). The segment is cut without re-encoding.
 - **YouTube:** yt-dlp uses Deno as its JavaScript runtime.

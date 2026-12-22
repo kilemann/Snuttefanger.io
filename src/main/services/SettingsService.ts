@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isLanguage } from '../../shared/i18n';
-import type { Settings, Skin, TvNaming, TvQuality, YtSubs } from '../../shared/types';
-import { SKINS, TV_NAMINGS, TV_QUALITIES, YT_SUBS } from '../../shared/types';
+import type { AudioLang, Settings, Skin, TvNaming, TvQuality, YtSubs } from '../../shared/types';
+import { AUDIO_LANGS, SKINS, TV_NAMINGS, TV_QUALITIES, YT_SUBS } from '../../shared/types';
 import { isWhisperModel } from './SubtitleService';
 
 const QUALITIES = ['best', 2160, 1440, 1080, 720, 480];
@@ -45,6 +45,7 @@ export function sanitizeSettings(raw: Partial<Settings>, defaults: Settings): Se
     tvNormalize: typeof raw.tvNormalize === 'boolean' ? raw.tvNormalize : defaults.tvNormalize,
     tvDir: typeof raw.tvDir === 'string' ? raw.tvDir : defaults.tvDir,
     tvNaming: TV_NAMINGS.includes(raw.tvNaming as TvNaming) ? raw.tvNaming as TvNaming : defaults.tvNaming,
+    tvAudioLang: AUDIO_LANGS.includes(raw.tvAudioLang as AudioLang) ? raw.tvAudioLang as AudioLang : defaults.tvAudioLang,
   };
 }
 

@@ -7,6 +7,10 @@ export const YT_SUBS: YtSubs[] = ['off', 'real', 'auto'];
 export type TvNaming = 'suffix' | 'same';
 export const TV_NAMINGS: TvNaming[] = ['suffix', 'same'];
 
+/** Lydsporet som legges først i TV-filer. original: samme rekkefølge som i originalen. */
+export type AudioLang = 'original' | 'eng' | 'nor' | 'swe' | 'dan' | 'ger' | 'fre' | 'spa' | 'jpn';
+export const AUDIO_LANGS: AudioLang[] = ['original', 'eng', 'nor', 'swe', 'dan', 'ger', 'fre', 'spa', 'jpn'];
+
 /** Utseende. Mørk er standard. */
 export type Skin = 'dark' | 'light' | 'aurora' | 'cassette' | 'rainbow';
 export const SKINS: Skin[] = ['dark', 'light', 'aurora', 'cassette', 'rainbow'];
@@ -46,6 +50,10 @@ export interface Job {
   outputPath?: string;
   error?: string;
   note?: string;
+  /** Jobben ble ferdig, men resultatet bør sjekkes. */
+  warning?: string;
+  /** Jobben ble avbrutt av at appen ble lukket, og venter på at brukeren fortsetter køen. */
+  restored?: boolean;
   createdAt: number;
 }
 
@@ -111,6 +119,11 @@ export interface MediaStream {
   pixFmt?: string;
   /** Linjefletting for video: progressive, tt, bb, tb eller bt. */
   fieldOrder?: string;
+  durationSeconds?: number;
+  /** Språkkode fra filen, for eksempel eng. Mangler når den ikke er oppgitt. */
+  language?: string;
+  /** Lydspor med kommentarer. */
+  commentary?: boolean;
 }
 
 export interface MediaInfo {
@@ -233,6 +246,8 @@ export interface Settings {
   tvDir: string;
   /** Navn på TV-filer: « (TV)» bak navnet, eller samme navn som originalen. */
   tvNaming: TvNaming;
+  /** Språket som legges først når en TV-fil får flere lydspor. */
+  tvAudioLang: AudioLang;
   /** Mappe for skjøtede filer. Tom betyr samme mappe som første fil. */
   joinDir: string;
 }
@@ -306,6 +321,11 @@ export interface SnuttApi {
   cancelJob(id: string): Promise<void>;
   retryJob(id: string): Promise<void>;
   removeJob(id: string): Promise<void>;
+  /** Fjerner ferdige og avbrutte jobber fra listen. Filene røres ikke. */
+  clearFinishedJobs(): Promise<void>;
+  retryFailedJobs(): Promise<void>;
+  resumeAllJobs(): Promise<void>;
+  cancelAllJobs(): Promise<void>;
   showInFolder(path: string): Promise<void>;
   onJobs(listener: (jobs: Job[]) => void): () => void;
   onInstall(listener: (state: InstallState) => void): () => void;
